@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-13 @ 12:09
+
 ### Summary
 
 BMSMTP relays authenticated mail through Wintermute or its backup, Neuromancer, and returns Gmail failures rather than queuing mail. The deployment guide now uses the GitHub release tag to identify the relay image in BMConHub.
