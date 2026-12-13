@@ -1,0 +1,62 @@
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: bmsmtp
+spec:
+  selector:
+    matchLabels:
+      app: bmsmtp
+  template:
+    metadata:
+      labels:
+        app: bmsmtp
+    spec:
+      nodeSelector:
+        kubernetes.io/hostname: select-in-overlay
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: relay
+          image: localhost/bmsmtp:local
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: smtps
+              containerPort: 2465
+              hostPort: 2465
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: smtps
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - {name: gmail, mountPath: /run/bmsmtp/gmail, readOnly: true}
+            - {name: server, mountPath: /run/bmsmtp/server, readOnly: true}
+            - {name: trust, mountPath: /run/bmsmtp/trust, readOnly: true}
+      volumes:
+        - name: gmail
+          secret:
+            secretName: bmsmtp-gmail
+            items: [{key: msmtprc, path: msmtprc}]
+            defaultMode: 0440
+        - name: server
+          secret:
+            secretName: select-in-overlay
+            items:
+              - {key: tls.crt, path: tls.crt}
+              - {key: tls.key, path: tls.key}
+            defaultMode: 0440
+        - name: trust
+          configMap:
+            name: bmsmtp-client-trust
+            items: [{key: client-issuer.pem, path: client-issuer.pem}]

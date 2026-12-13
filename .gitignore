@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Keep local relay credentials and PKI material out of source control.
+msmtprc
+.msmtprc
+*.key
+*.p12

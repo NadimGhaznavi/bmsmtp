@@ -1,0 +1,16 @@
+**
+!Dockerfile
+!relay/
+relay/*
+!relay/stunnel.conf
+!relay/session
+!scripts/
+scripts/*
+!scripts/install.py
+!scripts/check-cmdb.py
+!scripts/install.sh
+!bmsmtp/
+bmsmtp/*
+!bmsmtp/constants/
+bmsmtp/constants/*
+!bmsmtp/constants/DBMSMTP.py

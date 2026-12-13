@@ -1,0 +1,3 @@
+#!/bin/sh
+# stunnel supplies an authenticated SMTP stream on stdin/stdout, not a public socket.
+exec /usr/bin/msmtpd --inetd --command='/usr/bin/msmtp --account=gmail --set-from-header=on --timeout=30 --'
