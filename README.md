@@ -1,8 +1,8 @@
 # BMSMTP
 
 A stateless, outbound-only SMTP relay for home-lab pods and LAN applications.
-Each Debian K3s agent, **neuromancer** and **wintermute**, exposes its own implicit-TLS
-SMTP endpoint on TCP **2465**. Both are active. The Fedora infrastructure hosts
+**Wintermute** is the primary relay; **Neuromancer** is the backup. Each Debian
+K3s agent exposes its own implicit-TLS SMTP endpoint on TCP **2465**. The Fedora infrastructure hosts
 (kermit, paris and islands) do not run relay pods.
 
 An application presents its FreeIPA client certificate to stunnel, which starts
@@ -25,23 +25,37 @@ inbox. There is no spool, persistent volume, NFS, or background retry.
   rejection to the caller. If the connection is lost after the end of DATA but
   before the final reply, the outcome is unknown: do not automatically resend.
 
-## Build and test
+## Operator runbook: build and publish
 
-Build on a machine with Docker or Podman; use an image architecture matching
-the two agents. The runtime runs unprivileged and supports a read-only root
-filesystem. The BMForge installer packages only the relay payload and version
-metadata under `/opt/prod/bmsmtp` **in the image**; don't run the host installers
-on the K3s agents.
+Run on **Sally** as the [BMConHub publisher](https://nadimghaznavi.github.io/bmconhub/).
+Use the same shell for all steps. Stop on any error; do not switch registries.
 
-```sh
-docker build -t localhost/bmsmtp:local .
-python3 -B -m unittest discover -s tests -v
-docker save localhost/bmsmtp:local | gzip > bmsmtp-local.tar.gz
-```
+1. **Select the release.** Start with a clean checkout (`git status --short` must
+   print nothing). Enter the existing GitHub release tag, including its `v`:
 
-The tests use Linux host networking, random loopback ports, OpenSSL, Python 3
-and the built image. For Podman set `CONTAINER_ENGINE=podman`. They use disposable
-certificates and a local STARTTLS SMTP server, never Gmail or FreeIPA.
+   ```sh
+   cd /opt/dev/bmsmtp
+   git status --short
+   read -r -p 'GitHub release tag: ' tag
+   git fetch origin tag "$tag"
+   git switch --detach "refs/tags/$tag"
+   image="registry.lab.osoyalce.com/bmsmtp:$tag"
+   ```
+
+2. **Build and test that image.** Continue only if the suite reports `OK`.
+   Tests use a local SMTP server, not Gmail.
+
+   ```sh
+   podman build -t "$image" .
+   CONTAINER_ENGINE=podman BMSMTP_IMAGE="$image" python3 -B -m unittest discover -s tests -v
+   ```
+
+3. **Publish.** Record the image name and the digest returned by a successful push.
+   This does not deploy the relay.
+
+   ```sh
+   podman push --digestfile /dev/stdout "$image"
+   ```
 
 ## Prepare runtime inputs
 
@@ -104,21 +118,16 @@ kubectl -n bmsmtp create configmap bmsmtp-client-trust --from-file=client-issuer
 
 ## Deploy and operate
 
-1. Transfer the image archive to **each Debian agent** and import it locally
-   with `sudo k3s ctr images import bmsmtp-local.tar.gz` (use the archive's
-   actual filename). Alternatively, publish to your own registry and change
-   the image reference in the [base manifest](k8s/base/relay.yaml). Prefer a
-   distinct tag or digest for each upgrade so a previously imported image is
-   not reused accidentally.
+1. Set the image in the [base manifest](k8s/base/relay.yaml) to the exact
+   reference published from Sally. If the image pull fails, stop the rollout.
 2. Verify `kubectl get nodes -L kubernetes.io/hostname` lists both intended node
    labels. Allow trusted pod and LAN traffic to TCP 2465 on those nodes, and
    outbound DNS and SMTP submission to Gmail from the pods. No public ingress
    is needed. No shared Service is required: the two addresses deliberately
    select different relays.
-3. Review `kubectl kustomize k8s`, then `kubectl apply -k k8s`. The two
-   node-specific DaemonSets reference the same Gmail Secret and trust bundle.
-   Check `kubectl -n bmsmtp get pods -o wide`. TCP readiness indicates that
-   the listener is up, not that Gmail or authentication is healthy.
+3. Apply the backup first: `kubectl -n bmsmtp apply -k k8s/neuromancer`.
+   Wait for `kubectl -n bmsmtp rollout status ds/bmsmtp-neuromancer --timeout=2m`
+   and verify the greeting below before repeating for Wintermute.
 4. Before patching a node, test the other endpoint from a pod and a LAN client.
    A credentialed handshake and SMTP greeting can be checked **without sending
    mail** (use an actual DNS name for HOST):
@@ -127,11 +136,10 @@ kubectl -n bmsmtp create configmap bmsmtp-client-trust --from-file=client-issuer
    certificate must not get a greeting. When authorized to send a real test
    alert, also verify Gmail submission and receipt before patching the next node.
 
-For a trust/key refresh or image upgrade, restart one DaemonSet, wait for its
+For a trust/key refresh, restart one DaemonSet, wait for its
 rollout and verify it before doing the other. For example:
 `kubectl -n bmsmtp rollout restart ds/bmsmtp-neuromancer` followed by
-`kubectl -n bmsmtp rollout status ds/bmsmtp-neuromancer`. For image changes,
-stage the new reference on one node at a time, rather than applying a changed
-image to both at once. Roll back by restoring that node's previous image reference.
+`kubectl -n bmsmtp rollout status ds/bmsmtp-neuromancer`. To roll back an image,
+restore its previous release tag and reapply the affected overlay.
 Remove just the relay workloads with `kubectl delete -k k8s`; it leaves the
 external Secrets, trust ConfigMap and namespace intact.

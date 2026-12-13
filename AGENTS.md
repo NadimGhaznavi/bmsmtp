@@ -1,5 +1,8 @@
 # Project engineering instructions
 
+Use the local checkout at `/opt/dev/bmsmtp` as the default workspace. Work
+there directly unless the user requests a separate worktree.
+
 This project uses **pinned BMForge Codex skills**. These are project-owned copies,
 not live imports from BMForge or another application.
 

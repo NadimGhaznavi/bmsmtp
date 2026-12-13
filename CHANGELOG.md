@@ -4,7 +4,12 @@
 
 ### Summary
 
-BMSMTP can relay mail from authenticated lab apps through either Debian K3s agent while the other is patched. Gmail failures are returned to the sender rather than queued.
+BMSMTP relays authenticated mail through Wintermute or its backup, Neuromancer, and returns Gmail failures rather than queuing mail. The deployment guide now uses the GitHub release tag to identify the relay image in BMConHub.
+
+### Changed
+
+- Added a manual runbook for Sally: select the published Git tag, build and test that image, then push to BMConHub and record its digest. No archive imports or fallback registry.
+- Set the local checkout at `/opt/dev/bmsmtp` as the default workspace.
 
 ### Added
 
