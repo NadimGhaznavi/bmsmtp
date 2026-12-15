@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Summary
+
+The project's pinned BMForge guidance now covers credential management alongside installation. The relay's runtime and credentials are unchanged.
+
+### Changed
+
+- Refreshed the four existing core skills and their manager from BMForge revision `3fe8cb01bbb8`, including the installation specification update from 0.1.3 to 0.2.0.
+
+### Added
+
+- Pinned the credentials core skill (0.1.0), including its specification and provisioning templates.
+
 ## [0.1.0] - 2026-12-13 @ 12:09
 
 ### Summary

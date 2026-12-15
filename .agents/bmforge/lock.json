@@ -1,29 +1,34 @@
 {
   "branch": "main",
-  "manager_sha256": "3a0f6ca69dc885e3a6f0baa96f9c124936e77b687640ac1e977d42a772849375",
+  "manager_sha256": "32e07cd4eefc9afb76514c407cf39e89e62fc4eb18ef3352be40ef99a4ebe516",
   "repository": "/home/dan/.cache/bmforge-upstream",
   "schema": 1,
   "skills": {
     "bmforge-constants": {
-      "sha256": "d8e4849e7df00f5be3eec660c7999d83f218985232347b992de9f18f08236d16",
-      "source_commit": "7554b12a17332876f69d845fa752c4945cf6a3a0",
+      "sha256": "ab31c80c7411a53b84efdba89a312bffd1f5e34389527e6607ad038277984036",
+      "source_commit": "3fe8cb01bbb80b793f9304cefcf26370e8824318",
+      "spec_version": "0.1.0"
+    },
+    "bmforge-credentials": {
+      "sha256": "59836866ec38a322b3e807b4ed5a1b3eb811ab852623f8b86f8751cc482781a1",
+      "source_commit": "3fe8cb01bbb80b793f9304cefcf26370e8824318",
       "spec_version": "0.1.0"
     },
     "bmforge-installation": {
-      "sha256": "8189360c0ed585e06b062336f30c252e018424e41cf0a915ce1ee69322f0046a",
-      "source_commit": "7554b12a17332876f69d845fa752c4945cf6a3a0",
-      "spec_version": "0.1.3"
+      "sha256": "bcf20e874b8b151a7c19ae9959d6ff9a46ba8b917a18732c1ce900817f055bb0",
+      "source_commit": "3fe8cb01bbb80b793f9304cefcf26370e8824318",
+      "spec_version": "0.2.0"
     },
     "bmforge-localization": {
-      "sha256": "760ff9309b316fd2f6a366da5db27dab7437485a96fcf17a60dfafdd9fb09e8c",
-      "source_commit": "7554b12a17332876f69d845fa752c4945cf6a3a0",
+      "sha256": "929a2b81dccdfee605c2b07c47a9a8679c5a5eef3eb922526791106a89b0c99c",
+      "source_commit": "3fe8cb01bbb80b793f9304cefcf26370e8824318",
       "spec_version": "0.1.0"
     },
     "bmforge-project": {
-      "sha256": "c028d7249bd639e1aea024e16fe6b384cdf48be8a39378a65de4e02a5fa28279",
-      "source_commit": "7554b12a17332876f69d845fa752c4945cf6a3a0",
+      "sha256": "2e33ac15150ac2690269aba2a5055f71d61bf3f9a97ef41f7e4a5e63dedb8171",
+      "source_commit": "3fe8cb01bbb80b793f9304cefcf26370e8824318",
       "spec_version": "0.1.0"
     }
   },
-  "source_commit": "7554b12a17332876f69d845fa752c4945cf6a3a0"
+  "source_commit": "3fe8cb01bbb80b793f9304cefcf26370e8824318"
 }

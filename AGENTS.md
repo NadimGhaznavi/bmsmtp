@@ -28,10 +28,11 @@ updates**, reinstall skills, or replace approved technologies without explicit
 user authorization. Continue using the pinned skills unless instructed otherwise.
 
 Read `.agents/skills/bmforge-project/SKILL.md` for architecture. Every new app
-also follows the pinned `bmforge-constants`, `bmforge-localization` and
-`bmforge-installation` skills: centralize programmatic identifiers, prepare
-English localization keys from its first user-facing feature, and implement
-the installation lifecycle for the actual application before the first release.
+also follows the pinned `bmforge-constants`, `bmforge-localization`,
+`bmforge-installation` and `bmforge-credentials` skills: centralize programmatic
+identifiers, prepare English localization keys from its first user-facing feature,
+declare credential requirements without secret values, and implement the
+installation lifecycle for the actual application before the first release.
 Add translations only when requested, never by guessing. Invoke other
 components as needed.
 Follow each selected skill's local

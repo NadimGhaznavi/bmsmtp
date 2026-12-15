@@ -25,37 +25,21 @@ inbox. There is no spool, persistent volume, NFS, or background retry.
   rejection to the caller. If the connection is lost after the end of DATA but
   before the final reply, the outcome is unknown: do not automatically resend.
 
-## Operator runbook: build and publish
+## Build, test and publish
 
-Run on **Sally** as the [BMConHub publisher](https://nadimghaznavi.github.io/bmconhub/).
-Use the same shell for all steps. Stop on any error; do not switch registries.
+On Sally, build from a clean checkout of the GitHub release tag. Use that exact
+tag (including the `v`) for the [BMConHub](https://nadimghaznavi.github.io/bmconhub/) image:
 
-1. **Select the release.** Start with a clean checkout (`git status --short` must
-   print nothing). Enter the existing GitHub release tag, including its `v`:
+```sh
+tag=$(git describe --exact-match --match 'v[0-9]*' HEAD) &&
+image="registry.lab.osoyalce.com/bmsmtp:$tag" &&
+podman build -t "$image" . &&
+CONTAINER_ENGINE=podman BMSMTP_IMAGE="$image" python3 -B -m unittest discover -s tests -v &&
+podman push "$image"
+```
 
-   ```sh
-   cd /opt/dev/bmsmtp
-   git status --short
-   read -r -p 'GitHub release tag: ' tag
-   git fetch origin tag "$tag"
-   git switch --detach "refs/tags/$tag"
-   image="registry.lab.osoyalce.com/bmsmtp:$tag"
-   ```
-
-2. **Build and test that image.** Continue only if the suite reports `OK`.
-   Tests use a local SMTP server, not Gmail.
-
-   ```sh
-   podman build -t "$image" .
-   CONTAINER_ENGINE=podman BMSMTP_IMAGE="$image" python3 -B -m unittest discover -s tests -v
-   ```
-
-3. **Publish.** Record the image name and the digest returned by a successful push.
-   This does not deploy the relay.
-
-   ```sh
-   podman push --digestfile /dev/stdout "$image"
-   ```
+The tests use disposable certificates and a local SMTP server, not Gmail or FreeIPA.
+If the registry is unavailable, stop; there is no alternate publishing path.
 
 ## Prepare runtime inputs
 

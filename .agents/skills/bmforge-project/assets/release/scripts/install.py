@@ -11,11 +11,15 @@ import subprocess
 import tempfile
 
 
-BMFORGE_COMPONENT = {"id": "bmforge.installation", "spec_version": "0.1.3"}
+BMFORGE_COMPONENT = {"id": "bmforge.installation", "spec_version": "0.2.0"}
 
 PROJECT_NAME = "__PROJECT_NAME__"
 # Turn this on only after implementing the project's full deployment contract.
 DEPLOYMENT_READY = False
+# Select this profile only for a container resource owner. No workload control.
+CONTAINER_RESOURCES = False
+# Exclusive application trees under BASE_DIR, separate from copied source.
+STATE_DIRS = ("conf", "data")
 COPY_TREES = ("__PROJECT_SLUG__", "scripts")
 COPY_FILES = ()
 # Set to "requirements.txt" for Python applications requiring a production venv.
@@ -127,6 +131,27 @@ class Installation:
             for name in set(current) - set(previous):
                 if (self.destination / name).exists():
                     raise ValueError(f"New managed file would overwrite an unowned file: {name}")
+        self.state_dirs = [relative_path(name) for name in STATE_DIRS]
+        if any('/' in name or name == VENV_DIR for name in self.state_dirs):
+            raise ValueError("Use dedicated top-level state directories")
+        if previous:
+            record = json.loads((self.destination / MANIFEST).read_text())
+            if record.get("state_dirs") != self.state_dirs:
+                raise ValueError("State ownership does not match this installation")
+        for name in self.state_dirs:
+            tree = self.destination / name
+            reject_symlinks(tree)
+            if tree.exists() and (not previous or not tree.is_dir()):
+                raise ValueError(f"Unowned state directory: {tree}")
+            if any(Path(item).parts[0] == name for item in current):
+                raise ValueError(f"State overlaps the deployed payload: {tree}")
+            if action == 'uninstall' and tree.exists():
+                target = str(tree).replace(chr(92), r'\134').replace(' ', r'\040')
+                for line in Path('/proc/self/mountinfo').read_text().splitlines():
+                    mount = line.split()[4]
+                    if mount == target or mount.startswith(target + '/'):
+                        raise ValueError(f"Unmount state before uninstall: {tree}")
+                print(f"Destroy configuration and persistent data in {tree}")
         self.preflight_python(action)
         return previous, current
 
@@ -235,11 +260,22 @@ class Installation:
 
     def apply(self, action: str, *, check: bool = False) -> None:
         previous, names = self.plan(action)
+        if check and action == 'uninstall' and previous is not None:
+            print(f"Remove owned files, installation record and version under {self.destination}")
+            for name in previous:
+                print("  ", name)
+            if self.venv_owned():
+                print("  ", VENV_DIR)
         if check:
             print(f"{action}: checks passed for {self.destination}; no files changed.")
             return
         if action == 'uninstall':
             if previous is not None:
+                if previous:
+                    for name in self.state_dirs:
+                        tree = self.destination / name
+                        if tree.exists():
+                            shutil.rmtree(tree)
                 self.remove_files(previous)
                 venv = self.destination / VENV_DIR
                 reject_symlinks(venv)
@@ -254,7 +290,7 @@ class Installation:
                     # repeated removal or reinstallation can recognize it.
                     removed = {'project': PROJECT_NAME, 'files': [], 'removed': True}
                     self.atomic_write(self.destination / MANIFEST, (json.dumps(removed, indent=2) + '\n').encode())
-            print(f"Removed managed {PROJECT_NAME} files; unowned files and persistent data are retained.")
+            print(f"Removed managed {PROJECT_NAME} files; unowned files are retained.")
             return
         self.destination.mkdir(parents=True, exist_ok=True)
         self.destination.chmod(0o755)
@@ -262,7 +298,7 @@ class Installation:
         # account for new files. Advance the successful-version marker only last.
         owned = sorted(set(previous or ()) | set(names))
         previous_venv = self.venv_owned() if previous is not None else False
-        ownership = {'project': PROJECT_NAME, 'files': owned,
+        ownership = {'project': PROJECT_NAME, 'files': owned, 'state_dirs': self.state_dirs,
                      'venv_owned': REQUIREMENTS_FILE is not None or previous_venv}
         self.atomic_write(self.destination / MANIFEST, (json.dumps(ownership, indent=2) + '\n').encode())
         # Existing managed files may change before success; this is not rollback.
@@ -279,16 +315,79 @@ class Installation:
         print(f"{action}: {PROJECT_NAME} {self.metadata['VERSION']} deployed to {self.destination}.")
 
 
+def load_helper(name):
+    path = Path(__file__).resolve().with_name(name + '.py')
+    reject_symlinks(path)
+    spec = importlib.util.spec_from_file_location(name, path)
+    helper = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(helper)
+    return helper
+
+
+def lifecycle(args):
+    if not DEPLOYMENT_READY:
+        raise ValueError("Deployment is not configured")
+    credentials = load_helper('credentials')
+    if credentials.PROJECT != PROJECT_NAME.lower():
+        raise ValueError("Credential helper belongs to a different application")
+    mode = {'install': 'provision', 'upgrade': 'verify',
+            'uninstall': 'revoke' if args.decommission else 'retain'}[args.action]
+    root = Path(__file__).resolve().parents[1]
+    database = None
+    if CONTAINER_RESOURCES:
+        container = load_helper('container_tool')
+        cfg = container.recipe(root)
+        database = cfg['database']
+        if cfg['repository'] != credentials.PROJECT:
+            raise ValueError("Container repository and credential project differ")
+
+        def resources(check):
+            container.resources(cfg, args.action, args.dba_file, check=check,
+                                creating_login=check and args.action == 'install')
+    else:
+        native = Installation(root)
+        # A non-root preview must inventory the same files as the root operation.
+        credentials.FILE_ROOT = Path('/etc') / credentials.PROJECT / 'credentials'
+        if args.dba_file and args.dba_file.resolve().is_relative_to(native.destination):
+            raise ValueError("Store operator credentials outside the installation")
+
+        def resources(check):
+            native.apply(args.action, check=check)
+
+    # Check both sides before changing either. Credential ownership lives
+    # outside the installed payload so decommission also works after removal.
+    resources(True)
+    steps = credentials.prepare(mode, args.dba_file, expected_database=database)
+    if args.check:
+        return
+    if args.decommission:
+        credentials.confirm('decommission')
+    if mode == 'provision':
+        for apply in steps:
+            apply()
+    resources(False)
+    if mode == 'revoke':
+        for apply in steps:
+            apply()
+
+
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('action', choices=('install', 'upgrade', 'uninstall'))
     parser.add_argument('--check', action='store_true', help='Validate the operation without changing files')
+    parser.add_argument('--dba-file', type=Path, help='Private MariaDB operator options')
+    parser.add_argument('--decommission', action='store_true',
+                        help='Uninstall only. Also revoke owned credentials after confirmation')
     args = parser.parse_args()
-    if not args.check and os.geteuid() != 0:
+    if args.decommission and args.action != 'uninstall':
+        parser.error('--decommission requires uninstall')
+    if not CONTAINER_RESOURCES and not args.check and os.geteuid() != 0:
         parser.error('Run deployment as root; --check and --help do not require root')
+    if CONTAINER_RESOURCES:
+        os.umask(0o077)
     try:
-        Installation(Path(__file__).resolve().parents[1]).apply(args.action, check=args.check)
-    except (OSError, ValueError, TypeError, SyntaxError, subprocess.SubprocessError) as error:
+        lifecycle(args)
+    except (OSError, KeyError, ValueError, TypeError, SyntaxError, subprocess.SubprocessError) as error:
         parser.exit(1, f"Deployment failed: {error}\n")
     return 0
 
