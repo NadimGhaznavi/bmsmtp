@@ -2,6 +2,25 @@
 
 ## [Unreleased]
 
+### Summary
+
+The image build packages the relay directly, and tests catch listener drift before publication. Operators can reuse and verify credentials with English catalogue messages; live acceptance remains blocked because neither relay accepted a connection and the published image does not match the current mounts.
+
+### Changed
+
+- Refreshed the four existing core skills and their manager from BMForge revision `3fe8cb01bbb8`, including the installation specification update from 0.1.3 to 0.2.0.
+- Refreshed all five existing pins and the manager to `0be982c71a3c`; their component specification versions did not change.
+- Removed the native file installer and its implicit command mode. The image build validates the packaged payload and writes its version marker without invoking a provisioner.
+
+### Added
+
+- Pinned the credentials core skill (0.1.0), including its specification and provisioning templates.
+- Adopted the Unified Process documentation baseline (0.1.0) and traced authenticated submission and rejection to the relay configuration, disposable tests and remaining live checks.
+- Added provisioner-side install, read-only upgrade verification, retention on uninstall and confirmed decommission of owned K3s deliveries. Issuer-owned vaults, passwords and certificates are never revoked by these commands.
+- Added per-command language selection and stable keys for operator messages; machine identifiers and exported trust data are unchanged.
+- Added a listener contract test for stunnel, image metadata and both rendered K3s overlays. The loopback SMTP fixture now derives its production binding from CMDB.
+- Recorded the LAN and registry checks separately from local tests so a passing fixture run cannot be mistaken for a verified lab deployment.
+
 ## [0.1.0] - 2026-12-13 @ 12:09
 
 ### Summary

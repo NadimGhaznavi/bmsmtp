@@ -1,0 +1,4 @@
+interface:
+  display_name: "BMForge Unified Process Documentation"
+  short_description: "Trace a use case through design to project files and tests"
+  default_prompt: "Use $bmforge-up-docs to trace the selected scenario in both directions and flag gaps between approved intent and observed behaviour."

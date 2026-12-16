@@ -6,9 +6,7 @@ relay/*
 !relay/session
 !scripts/
 scripts/*
-!scripts/install.py
 !scripts/check-cmdb.py
-!scripts/install.sh
 !bmsmtp/
 bmsmtp/*
 !bmsmtp/constants/
