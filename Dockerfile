@@ -7,11 +7,15 @@ RUN apt-get update \
 
 FROM runtime AS package
 RUN apt-get update && apt-get install -y --no-install-recommends python3
-WORKDIR /build
-COPY scripts/install.py scripts/check-cmdb.py scripts/install.sh scripts/
-COPY bmsmtp/constants/DBMSMTP.py bmsmtp/constants/
-COPY relay/session relay/stunnel.conf relay/
-RUN scripts/install.sh
+WORKDIR /opt/prod/bmsmtp
+COPY scripts/check-cmdb.py /build/check-cmdb.py
+COPY --chmod=0644 bmsmtp/constants/DBMSMTP.py bmsmtp/constants/
+COPY --chmod=0644 relay/stunnel.conf relay/
+COPY --chmod=0755 relay/session relay/
+RUN python3 -B /build/check-cmdb.py --name BMSMTP bmsmtp/constants/DBMSMTP.py \
+    && test -x /usr/bin/stunnel4 && test -x /usr/bin/msmtpd && test -x /usr/bin/msmtp \
+    && sh -n relay/session \
+    && python3 -B -c 'from bmsmtp.constants.DBMSMTP import DBMSMTP; print(DBMSMTP.VERSION)' > .deployment-version
 
 FROM runtime
 WORKDIR /opt/prod/bmsmtp

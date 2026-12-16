@@ -10,7 +10,7 @@ An operator prepares the relays, verifies their deliveries before upgrade and re
 
 ## Design and artifacts
 
-The [manifest](../../../credentials.json) identifies three external vaults, not secret values. The [provisioner](../../../scripts/credentials.py) checks the Kubernetes context and, when reading Vault, the Kerberos principal and realm. It preflights the entire requested operation before its first write. Each node receives a single private PEM bundle so the cert and key change together. Ownership, API version preconditions on writes, and separate legacy names prevent silent adoption. A partial operation can be retried.
+The [manifest](../../../credentials.json) identifies three external vaults, not secret values. The [provisioner](../../../scripts/credentials.py) checks the Kubernetes context and, when reading Vault, the Kerberos principal and realm. It preflights the entire requested operation before its first write. Each node receives a single private PEM bundle so the cert and key change together. Ownership checks refuse foreign Secrets; API preconditions refuse concurrent changes. A partial operation can be retried.
 
 ```mermaid
 sequenceDiagram
@@ -32,10 +32,10 @@ sequenceDiagram
     Helper->>K3s: Delete only inspected deliveries; no issuer operation
 ```
 
-The [lifecycle entry point](../../../scripts/install.py) separates provisioner operations from image packaging. The [K3s volumes](../../../k8s/base/relay.yaml) and [stunnel configuration](../../../relay/stunnel.conf) consume the delivered files, not vault credentials. The [runbook](../../../README.md#deliver-and-verify-credentials) covers migration, renewal and retirement.
+The [install command](../../../scripts/install.sh) calls the provisioner. The [K3s volumes](../../../k8s/base/relay.yaml) and [stunnel configuration](../../../relay/stunnel.conf) consume the delivered files, not vault credentials. The [runbook](../../../README.md#deliver-and-verify-credentials) covers provisioning, renewal and retirement.
 
 ## Acceptance
 
-- [Credential tests](../../../tests/test_credentials.py): simulated provider boundaries and disposable OpenSSL material for preview, idempotent provision, drift, renewal, target and ownership refusal, interrupted apply, retention, reinstall and delayed decommission. External sources and legacy Secrets survive.
-- [Relay tests](../../../tests/test_relay.py): real local stunnel/msmtp image and temporary upstream exercise the combined PEM and SMTP success/failure path. [Image installation tests](../../../tests/test_image_installation.py) cover image-file ownership and version bookkeeping, not cluster state.
+- [Credential tests](../../../tests/test_credentials.py): simulated provider boundaries and disposable OpenSSL material for preview, idempotent provision, drift, renewal, target and ownership refusal, interrupted apply, retention, reinstall and delayed decommission. External sources survive.
+- [Relay tests](../../../tests/test_relay.py): real local stunnel/msmtp image and temporary upstream exercise the combined PEM and SMTP success/failure path. The image payload and its version marker are checked separately from cluster state.
 - No live FreeIPA, K3s or Gmail check. Byte equality and a valid key pair do not prove that Gmail accepts the account, that the server certificate matches the intended DNS name, or that the operator has rolled out the new image.

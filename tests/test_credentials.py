@@ -117,10 +117,8 @@ class CredentialTests(unittest.TestCase):
         credentials.main([*args, *TARGET])
 
     def test_operator_lifecycle(self):
-        legacy = {"bmsmtp-gmail": {"unmanaged": True}, "bmsmtp-wintermute-tls": {"unmanaged": True}}
-        self.api.secrets.update(legacy)
         self.run_action("install", "--check")
-        self.assertEqual(self.api.secrets, legacy)
+        self.assertFalse(self.api.secrets)
         self.run_action("install")
         first = copy.deepcopy(self.api.secrets)
         self.assertEqual(len(self.api.writes), 3)
@@ -140,7 +138,7 @@ class CredentialTests(unittest.TestCase):
         with patch("builtins.input", return_value="bmsmtp"):
             self.run_action("uninstall", "--decommission")
         self.run_action("uninstall", "--decommission")
-        self.assertEqual(self.api.secrets, legacy)
+        self.assertFalse(self.api.secrets)
         self.assertEqual(self.api.sources, self.sources)
         for value in self.sources.values():
             self.assertNotIn(base64.b64encode(value).decode(), self.output.getvalue())
@@ -213,7 +211,7 @@ class CredentialTests(unittest.TestCase):
     def test_wrapper_dispatch_from_outside_checkout(self):
         for action in ("install", "upgrade", "uninstall"):
             exe = ROOT / "scripts" / f"{action}.sh"
-            result = subprocess.run([exe, "--context", "test-cluster", "--check"], cwd="/",
+            result = subprocess.run([exe, "--check"], cwd="/",
                                     env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True)
             if action == "uninstall":
                 self.assertEqual(result.returncode, 0, result.stderr)

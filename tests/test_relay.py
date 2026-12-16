@@ -24,6 +24,20 @@ ENGINE = os.environ.get("CONTAINER_ENGINE", "docker")
 REPO = Path(__file__).resolve().parents[1]
 
 
+class RelayImageTest(unittest.TestCase):
+    def test_packaged_files(self):
+        from bmsmtp.constants.DBMSMTP import DBMSMTP
+
+        files = ("bmsmtp/constants/DBMSMTP.py", "relay/session", "relay/stunnel.conf")
+        expected = [(REPO / path).read_bytes() for path in files]
+        expected.append(f"{DBMSMTP.VERSION}\n".encode())
+        payload = subprocess.check_output([
+            ENGINE, "run", "--rm", "--network", "none", "--read-only", "--entrypoint", "/bin/cat",
+            IMAGE, *(f"{DBMSMTP.BASE_DIR}/{path}" for path in (*files, ".deployment-version")),
+        ], timeout=30)
+        self.assertEqual(payload, b"".join(expected))
+
+
 def create_pki(directory):
     """Model a lab root, the relay client sub-CA, and unrelated/revoked clients."""
     def openssl(*args):

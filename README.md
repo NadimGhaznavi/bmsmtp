@@ -105,18 +105,14 @@ scripts/upgrade.sh --context "$CONTEXT" --principal "$PRINCIPAL"
 kubectl --context "$CONTEXT" -n bmsmtp create configmap bmsmtp-client-trust --from-file=client-issuer.pem=client-trust.pem
 ```
 
-With `--context`, install preflights all deliveries, then creates missing
+Install preflights all deliveries, then creates missing
 Secrets or reconciles changed **owned** ones. Repeating it with unchanged
 sources writes nothing. Upgrade compares each delivery byte-for-byte with its
 source and fails on drift; it does not repair or rotate. The TLS checks validate
 the leaf/key match and reject an expired leaf. Use the handshake below for CA
 and hostname verification. Neither byte comparison nor a greeting authenticates to Gmail.
-Without `--context`, the wrappers still manage image files, not cluster credentials.
 
-For an existing installation, provision the new Secrets **alongside** the legacy
-`bmsmtp-gmail` and per-node `-tls` Secrets. Roll out the matching image and overlay
-together, backup first. Keep the old objects for rollback; these commands never adopt
-or remove them. After issuer renewal use `scripts/credentials.sh provision --key KEY
+After issuer renewal use `scripts/credentials.sh provision --key KEY
 --context "$CONTEXT" --principal "$PRINCIPAL"` to reconcile just the selected delivery,
 then restart and verify the affected relay(s). If an apply is interrupted, correct
 the reported failure and rerun; already matching deliveries are left alone.
@@ -152,10 +148,11 @@ rollout and verify it before doing the other. For example:
 `kubectl -n bmsmtp rollout restart ds/bmsmtp-neuromancer` followed by
 `kubectl -n bmsmtp rollout status ds/bmsmtp-neuromancer`. To roll back an image,
 restore its previous release tag and reapply the affected overlay.
+
 ### Remove or decommission
 
 Remove the workloads with `kubectl --context "$CONTEXT" delete -k k8s`.
-The credential phase of ordinary uninstall, `scripts/uninstall.sh --context "$CONTEXT"`,
+The credential phase of ordinary uninstall, `scripts/uninstall.sh`,
 retains all deliveries without contacting Vault or K3s. Reinstall can reuse them.
 The namespace and public trust ConfigMap have a separate operator-managed lifecycle.
 

@@ -4,18 +4,19 @@
 
 ### Summary
 
-The relay can now reuse and verify its Gmail configuration and per-node TLS identities without putting provisioning credentials in the image. The updated BMForge guidance traces both credential handling and relay acceptance to their tests.
+The relay can now reuse and verify its Gmail configuration and per-node TLS identities. The image build packages the relay directly; operator commands handle credentials only. The updated BMForge guidance traces both credential handling and relay acceptance to their tests.
 
 ### Changed
 
 - Refreshed the four existing core skills and their manager from BMForge revision `3fe8cb01bbb8`, including the installation specification update from 0.1.3 to 0.2.0.
 - Refreshed all five existing pins and the manager to `0be982c71a3c`; their component specification versions did not change.
+- Removed the native file installer and its implicit command mode. The image build validates the packaged payload and writes its version marker without invoking a provisioner.
 
 ### Added
 
 - Pinned the credentials core skill (0.1.0), including its specification and provisioning templates.
 - Adopted the Unified Process documentation baseline (0.1.0) and traced authenticated submission and rejection to the relay configuration, disposable tests and remaining live checks.
-- Added provisioner-side install, read-only upgrade verification, retention on uninstall and confirmed decommission of owned K3s deliveries. The new Secret names allow migration alongside existing Secrets; issuer-owned vaults, passwords and certificates are never revoked by these commands.
+- Added provisioner-side install, read-only upgrade verification, retention on uninstall and confirmed decommission of owned K3s deliveries. Issuer-owned vaults, passwords and certificates are never revoked by these commands.
 
 ## [0.1.0] - 2026-12-13 @ 12:09
 
