@@ -1,6 +1,9 @@
 """End-to-end SMTP tests with a disposable PKI and upstream; Linux host networking."""
 from pathlib import Path
 import base64
+import configparser
+import json
+import re
 import runpy
 import os
 import shutil
@@ -19,15 +22,56 @@ import time
 import unittest
 import uuid
 
+from bmsmtp.constants.DBMSMTP import DBMSMTP
+
 IMAGE = os.environ.get("BMSMTP_IMAGE", "localhost/bmsmtp:local")
 ENGINE = os.environ.get("CONTAINER_ENGINE", "docker")
 REPO = Path(__file__).resolve().parents[1]
+(LISTENER,) = DBMSMTP.CMDB_NETWORK
+SERVICE, ADDRESS, PORT = LISTENER
+PRODUCTION_BINDING = f"{ADDRESS}:{PORT}"
+
+
+class ListenerContractTest(unittest.TestCase):
+    def test_stunnel_listener(self):
+        config = configparser.ConfigParser(interpolation=None)
+        # stunnel has unsectioned global settings followed by named services.
+        config.read_string("[global]\n" + (REPO / "relay/stunnel.conf").read_text())
+        self.assertEqual(config.sections(), ["global", SERVICE], "stunnel service sections")
+        self.assertEqual(config[SERVICE].get("accept"), PRODUCTION_BINDING, f"stunnel [{SERVICE}] accept")
+
+    def test_image_exposed_ports(self):
+        ports = subprocess.check_output([
+            ENGINE, "image", "inspect", "--format", "{{json .Config.ExposedPorts}}", IMAGE,
+        ], timeout=30)
+        self.assertEqual(sorted(json.loads(ports) or {}), [f"{PORT}/tcp"], f"{IMAGE}: exposed ports")
+
+    def test_rendered_overlay_listeners(self):
+        for node in ("neuromancer", "wintermute"):
+            with self.subTest(overlay=node):
+                rendered = subprocess.check_output(["kubectl", "kustomize", REPO / "k8s" / node], timeout=30)
+                # A local no-op patch converts kubectl's rendered YAML to JSON
+                # without cluster discovery or a separate YAML dependency.
+                manifest = json.loads(subprocess.check_output([
+                    "kubectl", "patch", "--local", "--kubeconfig=/dev/null", "--type=merge",
+                    "--patch", "{}", "-f", "-", "-o", "json",
+                ], input=rendered, timeout=30))
+                self.assertEqual(manifest["kind"], "DaemonSet")
+                self.assertEqual(manifest["metadata"]["name"], f"bmsmtp-{node}")
+                containers = manifest["spec"]["template"]["spec"]["containers"]
+                relay = next((item for item in containers if item["name"] == "relay"), None)
+                self.assertIsNotNone(relay, "rendered DaemonSet has no relay container")
+                ports = relay.get("ports", [])
+                self.assertEqual([p["name"] for p in ports], [SERVICE], "relay port names")
+                listener = ports[0]
+                self.assertEqual(listener.get("containerPort"), PORT, "relay containerPort")
+                self.assertEqual(listener.get("hostPort"), PORT, "relay hostPort")
+                self.assertEqual(listener.get("protocol", "TCP"), "TCP", "relay protocol")
+                self.assertEqual(relay["readinessProbe"]["tcpSocket"]["port"], SERVICE, "readiness port")
 
 
 class RelayImageTest(unittest.TestCase):
     def test_packaged_files(self):
-        from bmsmtp.constants.DBMSMTP import DBMSMTP
-
         files = ("bmsmtp/constants/DBMSMTP.py", "relay/session", "relay/stunnel.conf")
         expected = [(REPO / path).read_bytes() for path in files]
         expected.append(f"{DBMSMTP.VERSION}\n".encode())
@@ -176,7 +220,12 @@ class RelayTest(unittest.TestCase):
             port = available.getsockname()[1]
         conf = cls.path / f"stunnel-{port}.conf"
         template = (REPO / "relay/stunnel.conf").read_text()
-        conf.write_text(template.replace("accept = 0.0.0.0:2465", f"accept = 127.0.0.1:{port}"))
+        test_config, replacements = re.subn(
+            rf"(?im)^[ \t]*accept[ \t]*=[ \t]*{re.escape(PRODUCTION_BINDING)}[ \t]*$",
+            f"accept = 127.0.0.1:{port}", template)
+        if replacements != 1:
+            raise AssertionError(f"Expected one stunnel accept binding for {PRODUCTION_BINDING}; got {replacements}")
+        conf.write_text(test_config)
         name = "bmsmtp-test-" + uuid.uuid4().hex[:12]
         args = [ENGINE, "run", "--rm", "--name", name, "--network", "host", "--read-only"]
         for folder in ("server", "trust", "gmail"):

@@ -38,7 +38,10 @@ CONTAINER_ENGINE=podman BMSMTP_IMAGE="$image" python3 -B -m unittest discover -s
 podman push "$image"
 ```
 
-The tests use disposable certificates and a local SMTP server, not Gmail or FreeIPA.
+The test host needs `kubectl` on its PATH to render the two overlays locally.
+The suite checks their ports, the built image's exposed port, and stunnel's
+binding against the [CMDB listener declaration](bmsmtp/constants/DBMSMTP.py).
+It uses disposable certificates and a local SMTP server, not K3s, Gmail or FreeIPA.
 If the registry is unavailable, stop; there is no alternate publishing path.
 
 ## Prepare runtime inputs
