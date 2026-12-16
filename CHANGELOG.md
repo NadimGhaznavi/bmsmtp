@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Summary
+
+Both relay manifests now use the tested BMConHub image that reads the combined server identity. Live rollout is still pending.
+
+### Changed
+
+- Replaced the local image placeholder with `registry.lab.osoyalce.com/bmsmtp:v0.2.0` and recorded the verified manifest digest in the [relay acceptance evidence](docs/up/UC-RELAY.md#published-image).
+
 ## [0.2.0] - 2026-12-16 @ 05:26
 
 ### Summary
