@@ -46,15 +46,14 @@ spec:
       volumes:
         - name: gmail
           secret:
-            secretName: bmsmtp-gmail
-            items: [{key: msmtprc, path: msmtprc}]
+            secretName: bmsmtp-gmail-config
+            items: [{key: value, path: msmtprc}]
             defaultMode: 0440
         - name: server
           secret:
             secretName: select-in-overlay
             items:
-              - {key: tls.crt, path: tls.crt}
-              - {key: tls.key, path: tls.key}
+              - {key: value, path: identity.pem}
             defaultMode: 0440
         - name: trust
           configMap:

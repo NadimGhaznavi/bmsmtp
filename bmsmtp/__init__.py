@@ -1,0 +1,1 @@
+"""BMSMTP application package."""

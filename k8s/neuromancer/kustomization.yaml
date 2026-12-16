@@ -24,4 +24,4 @@ patches:
             volumes:
               - name: server
                 secret:
-                  secretName: bmsmtp-neuromancer-tls
+                  secretName: bmsmtp-neuromancer-identity

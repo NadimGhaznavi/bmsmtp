@@ -3,6 +3,10 @@
 Use the local checkout at `/opt/dev/bmsmtp` as the default workspace. Work
 there directly unless the user requests a separate worktree.
 
+BMSMTP is greenfield. Keep one current contract. When it changes, update
+the downstream consumers, tests and documentation rather than adding aliases,
+fallbacks, or migration paths for a superseded design.
+
 This project uses **pinned BMForge Codex skills**. These are project-owned copies,
 not live imports from BMForge or another application.
 
@@ -28,10 +32,16 @@ updates**, reinstall skills, or replace approved technologies without explicit
 user authorization. Continue using the pinned skills unless instructed otherwise.
 
 Read `.agents/skills/bmforge-project/SKILL.md` for architecture. Every new app
-also follows the pinned `bmforge-constants`, `bmforge-localization` and
-`bmforge-installation` skills: centralize programmatic identifiers, prepare
-English localization keys from its first user-facing feature, and implement
-the installation lifecycle for the actual application before the first release.
+also follows the pinned `bmforge-constants`, `bmforge-localization`,
+`bmforge-installation`, `bmforge-credentials` and `bmforge-up-docs` skills.
+Start at [the scenario index](docs/up/README.md) and follow the affected
+use case to project files and checks. Maintain the project-owned pages during
+authorized changes, leaving pinned templates untouched. A starter is not
+verification; distinguish documented intent, inferred goals and tested outcomes.
+Centralize programmatic
+identifiers, prepare English localization keys from its first user-facing feature,
+declare credential requirements without secret values, and implement the
+installation lifecycle for the actual application before the first release.
 Add translations only when requested, never by guessing. Invoke other
 components as needed.
 Follow each selected skill's local
@@ -65,11 +75,9 @@ feature, fix or operational improvement, even if only one change has occurred.
 Maintain one Summary heading per section. Follow the pinned
 `.agents/skills/bmforge-project/references/changelog-maintenance.md` guide.
 
-Bootstrap provided `scripts/new-release.sh` with metadata, changelog and
-deployment-disabled install/upgrade/uninstall stubs. Complete and test these
-stubs through `bmforge-installation` once the application topology is known.
-Every successful installation must create the application-owned BASE_DIR and
-last-successful `.deployment-version`, even for a client or custom library.
+The Dockerfile owns the versioned relay image under the application BASE_DIR.
+The install, upgrade and uninstall commands own the provisioner's credential
+lifecycle. Keep workload rollout separate and test each at its own boundary.
 Do not run release or deployment tools, commit, tag or push without explicit
 user authorization. Once the user reviews and commits the scaffold on local
 main, use `python3 .agents/bmforge/manage.py setup-branches --project . --dry-run`

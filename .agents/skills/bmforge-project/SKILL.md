@@ -7,9 +7,17 @@ description: Apply BMForge's pinned greenfield application architecture, Activit
 
 Read `references/engineering-contract.md`, `references/classification.md`, `references/component-blueprints.md` and `references/specification-lifecycle.md` only as needed. This skill controls application architecture, not an application implementation.
 
+Use the existing local checkout at `/opt/dev/<repo>` directly for project
+work. Respect the actual directory name and case. Use a different workspace
+or a separate Git worktree only when the user explicitly requests it.
+Do not create an isolated checkout by default. Check the repository root,
+current branch and local changes before editing. Preserve unrelated work.
+If the local checkout is unavailable, report that before creating a copy.
+
 - **Implementation authorization gate:** Discussion, read-only investigation and design are not permission to change a project. Do not edit files or install packages until the user clearly authorizes the agreed implementation. A direct implement/fix request counts without magic words. After approval, complete the scoped work and tests without per-file prompts; pause for material scope changes, new dependencies or unapproved architecture. Commit, push, release and deploy remain separately authorized.
 - Start from explicit user requirements. DevLog-sized applications are only useful examples; do not automatically build a time tracker or preselect components.
-- Every new app adopts `bmforge-constants` for stable identifiers, `bmforge-localization` for source-language message keys, and `bmforge-installation` for all three install/upgrade/uninstall operations. Even a library-only or client-only installation must leave a versioned, owned `BASE_DIR`. Do not claim an installed version for an unverified package. Do not localize API identifiers or generate unrequested translations.
+- Apply `bmforge-up-docs` to each authorized iteration. Start with `docs/up/README.md`, follow the affected use case through analysis and design, and update links to project artifacts and checks. Work backwards from changed files to find gaps. Keep inferred intent distinct from approved goals. Preserve the pinned starters.
+- Every new app adopts `bmforge-constants` for stable identifiers, `bmforge-localization` for source-language message keys, `bmforge-installation` for all three install/upgrade/uninstall operations, and `bmforge-credentials` for credential ownership. Uninstall erases application data. Preserve credentials until explicit decommission. Even a library-only or client-only installation must leave a versioned, owned `BASE_DIR`. Do not claim an installed version for an unverified package. Do not localize API identifiers or generate unrequested translations.
 - Separate `activity/` (use-case orchestration), `interface/` (technology and domain bridges), and `entity/` (data), with `constants/` and `server/` only where appropriate. Use composition; avoid invented frameworks, base classes and unused packages.
 - Select locally installed component skills by requirement. If a missing component is needed, ask before using `python3 .agents/bmforge/manage.py add --project . --components <name>`; do not silently install one.
 - Infrastructure modules and browser libraries are fixed by the selected skill's local `references/specification.md`. Ask before deviating, introducing alternatives or adding unrelated frameworks.

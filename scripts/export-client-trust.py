@@ -1,11 +1,14 @@
 #!/usr/bin/python3
 """Export public client trust on an IPA-enrolled admin machine, not in the relay."""
-import argparse
 import base64
 from pathlib import Path
 import ssl
 import subprocess
 import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from bmsmtp.constants.DText import DText
+from bmsmtp.interface.cli import command_parser
 
 
 def trust_bundle(issuer, certs):
@@ -23,18 +26,19 @@ def trust_bundle(issuer, certs):
     return b"".join(bundle)
 
 
-def main():
+def main(argv=None):
+    parser, text = command_parser(DText.TRUST_DESCRIPTION, argv)
+    parser.add_argument("issuer", type=Path, help=text(DText.TRUST_ISSUER))
+    parser.add_argument("--ca", default="bmsmtp-clients", help=text(DText.TRUST_CA))
+    args = parser.parse_args(argv)
     from ipalib import api  # supplied by FreeIPA on the admin machine
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("issuer", type=Path, help="PEM for the dedicated client issuing sub-CA")
-    parser.add_argument("--ca", default="bmsmtp-clients", help="FreeIPA sub-CA name")
-    args = parser.parse_args()
+
     api.bootstrap(context="cli")
     api.finalize()
     api.Backend.rpcclient.connect()
     response = api.Command.cert_find(cacn=args.ca, status="VALID", sizelimit=0, all=True)
     if response["truncated"]:
-        sys.exit("Incomplete IPA result; trust was not exported")
+        sys.exit(text(DText.TRUST_INCOMPLETE))
     certificates = []
     for cert in response["result"]:
         if cert["cacn"] != args.ca or cert["revoked"]:
