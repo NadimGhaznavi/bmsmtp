@@ -202,10 +202,11 @@ class CredentialTests(unittest.TestCase):
 
     def test_provider_failure_does_not_echo_diagnostics(self):
         value = b"private provider diagnostic"
-        result = subprocess.CompletedProcess(["ipa"], 1, stdout=value, stderr=value)
+        self.enter_command.stop()
+        result = subprocess.CompletedProcess(["kubectl"], 1, stdout=value, stderr=value)
         with patch.object(subprocess, "run", return_value=result):
-            with self.assertRaisesRegex(ValueError, "^ipa failed;") as raised:
-                REAL_COMMAND(["ipa", "vault-retrieve", "fixture"])
+            with self.assertRaisesRegex(ValueError, "kubectl failed;") as raised:
+                self.run_action("status")
         self.assertNotIn(value.decode(), str(raised.exception))
 
     def test_wrapper_dispatch_from_outside_checkout(self):

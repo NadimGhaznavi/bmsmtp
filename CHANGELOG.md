@@ -4,7 +4,7 @@
 
 ### Summary
 
-The relay can now reuse and verify its Gmail configuration and per-node TLS identities. The image build packages the relay directly; operator commands handle credentials only. Pre-publication tests catch listener drift between CMDB, the image and either node's workload.
+The image build packages the relay directly and tests catch listener drift before publication. Operators can reuse and verify credentials, with credential and trust-export messages drawn from a shared English catalogue.
 
 ### Changed
 
@@ -17,6 +17,7 @@ The relay can now reuse and verify its Gmail configuration and per-node TLS iden
 - Pinned the credentials core skill (0.1.0), including its specification and provisioning templates.
 - Adopted the Unified Process documentation baseline (0.1.0) and traced authenticated submission and rejection to the relay configuration, disposable tests and remaining live checks.
 - Added provisioner-side install, read-only upgrade verification, retention on uninstall and confirmed decommission of owned K3s deliveries. Issuer-owned vaults, passwords and certificates are never revoked by these commands.
+- Added per-command language selection and stable keys for operator messages; machine identifiers and exported trust data are unchanged.
 - Added a listener contract test for stunnel, image metadata and both rendered K3s overlays. The loopback SMTP fixture now derives its production binding from CMDB.
 
 ## [0.1.0] - 2026-12-13 @ 12:09

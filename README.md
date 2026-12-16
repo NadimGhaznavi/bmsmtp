@@ -73,7 +73,7 @@ images, command arguments and Git.
 On an IPA-enrolled administration machine with a Kerberos ticket that can read
 the CA and its certificates, obtain the dedicated **public issuer certificate**
 from FreeIPA as `issuer.pem` (not the lab root). Run the [trust export](scripts/export-client-trust.py)
-with the system Python supplied with the FreeIPA client. It queries the CA's
+with the FreeIPA client’s system Python (3.11 or newer). It queries the CA's
 valid certificates, checks they chain to the chosen issuer, and emits only
 public trust material. No CA signing key goes into Kubernetes.
 
@@ -90,10 +90,18 @@ revocation, export it again, update the ConfigMap, and restart/verify each
 relay in turn. Until a relay reloads, it uses its previous trust. If the
 issuer itself is compromised, take the endpoints offline until trust is replaced.
 
+### Operator message language
+
+The trust exporter and credential commands accept `--lang` (for example,
+`scripts/uninstall.sh --lang en --help`). Without it they use the first nonempty
+value of `LC_ALL`, `LC_MESSAGES`, or `LANG`. English is the only published
+catalogue and the fallback for unsupported languages. Language affects
+project-authored messages, not credential names, confirmation tokens or PEM output.
+
 ### Deliver and verify credentials
 
 Use the [manifest](credentials.json) on the IPA-enrolled Linux provisioner with
-Python, OpenSSL, `ipa`, `klist` and `kubectl`. The provisioner needs read access
+Python 3.11 or newer, OpenSSL, `ipa`, `klist` and `kubectl`. The provisioner needs read access
 to the three source vaults and permissions to get, create, update and delete
 the managed Secrets in the `bmsmtp` namespace. Retirement also reads the relay
 DaemonSets and lists their pods. The pod needs neither a Kerberos ticket nor Kubernetes API access.

@@ -1,31 +1,29 @@
-# UC-LOCALIZATION · Read a message in the chosen language
+# UC-LOCALIZATION · Read an operator message in the chosen language
 
-[Project scenarios](../README.md) · [bmforge-localization](../../../.agents/skills/bmforge-localization/references/specification.md) `0.1.0` · [Pin](../../../.agents/bmforge/lock.json)
-
-**Starter · unverified.** Confirm the project goal and record the decision before treating it as approved.
+[Project scenarios](../README.md) · [Pinned localization contract](../../../.agents/skills/bmforge-localization/references/specification.md) · [Credential lifecycle](credentials.md)
 
 ## Use case
 
-A user requests a supported language and sees the appropriate message. An unsupported choice falls back to the documented default.
+An operator asks for help, checks a credential delivery or exports public client trust. The tool explains the operation or refusal in the selected language if available. English is the only published language. A language preference must never change which credential is selected, the confirmation token, or the bytes of a trust export.
 
-[Analysis](#analysis) · [Design](#design) · [Artifacts](#artifacts) · [Acceptance](#acceptance)
+## Design and artifacts
 
-## Analysis
+The [credential command](../../../scripts/credentials.py) and [trust exporter](../../../scripts/export-client-trust.py) pass [stable message keys](../../../bmsmtp/constants/DText.py) to a renderer bound to one invocation. The [CLI selector](../../../bmsmtp/interface/cli.py) resolves an explicit language before parsing help; otherwise it reads the operator's environment as described in the [runbook](../../../README.md#operator-message-language).
 
-The request supplies a preference. The catalogue resolves a message key and substitutions without changing the underlying data.
+```mermaid
+sequenceDiagram
+    actor Operator
+    Operator->>CLI: Invoke command with optional --lang
+    CLI->>Localizer: Select explicit tag or environment preference
+    CLI->>Localizer: Render message key with named values
+    Localizer-->>CLI: Selected text or English fallback
+    CLI-->>Operator: Help, result, prompt or error
+```
 
-## Design
-
-Use the local Localizer, DText keys and English catalogue. Keep selection local to the request and machine identifiers stable.
-
-**Pinned references only** — [`Localizer.py`](../../../.agents/skills/bmforge-localization/assets/Localizer.py) · [`DText.py`](../../../.agents/skills/bmforge-localization/assets/DText.py) · [`en.json`](../../../.agents/skills/bmforge-localization/assets/en.json)
+The [localizer](../../../bmsmtp/interface/Localizer.py) is an unchanged copy of the pinned implementation. The [English catalogue](../../../bmsmtp/locales/en.json) owns project-authored prose. Standard argparse boilerplate and operating-system or library diagnostics are not application messages. The SMTP protocol, provider commands, and runtime image do not use this catalogue.
 
 ## Acceptance
 
-Compare explicit language selection with the default. Check substitutions and isolation across two requests.
+The [localization tests](../../../tests/test_localization.py) verify key parity with English and byte equality with the pin. A disposable partial catalogue exercises explicit selection, environment precedence, regional fallback, translated errors/help and per-message English fallback through the operator entry points. Separate checks cover substitution integrity and rejection of unknown keys and sibling languages. The fixture is not a published translation.
 
-**Evidence** — Not run. Link tests and record the revision and observed results.
-
-## Artifacts
-
-Link the catalogue, message keys, selector and language tests.
+**Evidence:** All 19 tests passed on the localization working tree, including the [credential lifecycle tests](../../../tests/test_credentials.py) and [relay tests](../../../tests/test_relay.py) using exported trust in a loopback TLS session. No live IPA, K3s or Gmail operation was needed.
