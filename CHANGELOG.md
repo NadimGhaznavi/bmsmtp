@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16 @ 05:26
+
 ### Summary
 
 The image build packages the relay directly, and tests catch listener drift before publication. Operators can reuse and verify credentials with English catalogue messages; live acceptance remains blocked because neither relay accepted a connection and the published image does not match the current mounts.
