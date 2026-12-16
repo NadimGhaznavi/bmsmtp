@@ -8,7 +8,7 @@ for a file path or symbol, then read the use case on the matching page.
 
 - [UC-RELAY · Submit an authenticated alert](UC-RELAY.md) — an application
   receives the upstream submission outcome. Acceptance and rejection verified
-  with disposable fixtures; production delivery not verified here.
+  with disposable fixtures; [live lab acceptance](UC-RELAY.md#live-lab-acceptance) blocked before TLS.
 
 - [UC-CREDENTIALS · Reuse and retire relay credentials](components/credentials.md) — an operator verifies deliveries and can retire only the copies the project owns. Tested with disposable provider fixtures, not a live cluster.
 
