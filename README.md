@@ -48,15 +48,18 @@ Use the intended K3s context. Create namespace `bmsmtp` once. Work with credenti
 files outside the checkout. Keep private keys and passwords out of ConfigMaps,
 images, command arguments and Git.
 
-1. **Gmail:** use your existing msmtp config as the Secret key `msmtprc`.
+1. **Gmail:** stage your existing msmtp config in the issuer-managed standard
+   shared FreeIPA vault `bmsmtp-prod-gmail-config`. The relay mounts it as `msmtprc`.
    It must define `account gmail` with the Gmail sender/user, app password,
    `host smtp.gmail.com`, `port 587`, `auth on`, `tls on`, `tls_starttls on`
    and `tls_trust_file /etc/ssl/certs/ca-certificates.crt`. Remove the
    home-directory logfile directive (the filesystem is read-only); delivery
    errors already go to the container log. No default-account alias is needed.
 2. **Relay identities:** issue a separate server-auth certificate for each node's
-   client-facing DNS name. Supply its PEM chain (leaf first) and matching key.
-   Only that node's DaemonSet mounts that key.
+   client-facing DNS name. Store its PEM chain (leaf first), followed by its
+   matching unencrypted private key, as one private value in
+   `bmsmtp-prod-neuromancer-identity` or `bmsmtp-prod-wintermute-identity`.
+   Keep the bundle private (0600 while staging). Only that node mounts it.
 3. **Application identities:** use a dedicated FreeIPA lightweight sub-CA
    (default name `bmsmtp-clients`) and a client-auth profile. Restrict the CA ACL
    to the service principals permitted to send mail. Issue a distinct key per
@@ -84,15 +87,39 @@ revocation, export it again, update the ConfigMap, and restart/verify each
 relay in turn. Until a relay reloads, it uses its previous trust. If the
 issuer itself is compromised, take the endpoints offline until trust is replaced.
 
-Example initial provisioning (substitute your own external file paths):
+### Deliver and verify credentials
+
+Use the [manifest](credentials.json) on the IPA-enrolled Linux provisioner with
+Python, OpenSSL, `ipa`, `klist` and `kubectl`. The provisioner needs read access
+to the three source vaults and permissions to get, create, update and delete
+the managed Secrets in the `bmsmtp` namespace. Retirement also reads the relay
+DaemonSets and lists their pods. The pod needs neither a Kerberos ticket nor Kubernetes API access.
+Set `CONTEXT` and `PRINCIPAL` to the **expected** kubeconfig context and full
+Kerberos principal for the deployment, independently of the current selections.
+Create the namespace once; then run:
 
 ```sh
-kubectl create namespace bmsmtp
-kubectl -n bmsmtp create secret generic bmsmtp-gmail --from-file=msmtprc=/secure/msmtprc
-kubectl -n bmsmtp create secret tls bmsmtp-neuromancer-tls --cert=/secure/neuromancer-chain.pem --key=/secure/neuromancer.key
-kubectl -n bmsmtp create secret tls bmsmtp-wintermute-tls --cert=/secure/wintermute-chain.pem --key=/secure/wintermute.key
-kubectl -n bmsmtp create configmap bmsmtp-client-trust --from-file=client-issuer.pem=client-trust.pem
+scripts/install.sh --context "$CONTEXT" --principal "$PRINCIPAL" --check
+scripts/install.sh --context "$CONTEXT" --principal "$PRINCIPAL"
+scripts/upgrade.sh --context "$CONTEXT" --principal "$PRINCIPAL"
+kubectl --context "$CONTEXT" -n bmsmtp create configmap bmsmtp-client-trust --from-file=client-issuer.pem=client-trust.pem
 ```
+
+With `--context`, install preflights all deliveries, then creates missing
+Secrets or reconciles changed **owned** ones. Repeating it with unchanged
+sources writes nothing. Upgrade compares each delivery byte-for-byte with its
+source and fails on drift; it does not repair or rotate. The TLS checks validate
+the leaf/key match and reject an expired leaf. Use the handshake below for CA
+and hostname verification. Neither byte comparison nor a greeting authenticates to Gmail.
+Without `--context`, the wrappers still manage image files, not cluster credentials.
+
+For an existing installation, provision the new Secrets **alongside** the legacy
+`bmsmtp-gmail` and per-node `-tls` Secrets. Roll out the matching image and overlay
+together, backup first. Keep the old objects for rollback; these commands never adopt
+or remove them. After issuer renewal use `scripts/credentials.sh provision --key KEY
+--context "$CONTEXT" --principal "$PRINCIPAL"` to reconcile just the selected delivery,
+then restart and verify the affected relay(s). If an apply is interrupted, correct
+the reported failure and rerun; already matching deliveries are left alone.
 
 For subsequent trust exports, update the existing object:
 
@@ -125,5 +152,23 @@ rollout and verify it before doing the other. For example:
 `kubectl -n bmsmtp rollout restart ds/bmsmtp-neuromancer` followed by
 `kubectl -n bmsmtp rollout status ds/bmsmtp-neuromancer`. To roll back an image,
 restore its previous release tag and reapply the affected overlay.
-Remove just the relay workloads with `kubectl delete -k k8s`; it leaves the
-external Secrets, trust ConfigMap and namespace intact.
+### Remove or decommission
+
+Remove the workloads with `kubectl --context "$CONTEXT" delete -k k8s`.
+The credential phase of ordinary uninstall, `scripts/uninstall.sh --context "$CONTEXT"`,
+retains all deliveries without contacting Vault or K3s. Reinstall can reuse them.
+The namespace and public trust ConfigMap have a separate operator-managed lifecycle.
+
+To retire the deliveries after both relays and their pods have stopped:
+
+```sh
+scripts/uninstall.sh --context "$CONTEXT" --decommission --check
+scripts/uninstall.sh --context "$CONTEXT" --decommission
+```
+
+The second command asks for `bmsmtp` before deleting anything. Run it from the
+source checkout; no installed image or Vault access is required. It removes only
+the verified, BMSMTP-owned Secret versions. For one delivery use
+`scripts/credentials.sh revoke --key KEY --context "$CONTEXT"` after stopping
+its consumers. Actual Gmail password revocation and certificate retirement belong
+to their issuers. Never delete a source vault to repair delivery drift.

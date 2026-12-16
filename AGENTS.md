@@ -29,7 +29,12 @@ user authorization. Continue using the pinned skills unless instructed otherwise
 
 Read `.agents/skills/bmforge-project/SKILL.md` for architecture. Every new app
 also follows the pinned `bmforge-constants`, `bmforge-localization`,
-`bmforge-installation` and `bmforge-credentials` skills: centralize programmatic
+`bmforge-installation`, `bmforge-credentials` and `bmforge-up-docs` skills.
+Start at [the scenario index](docs/up/README.md) and follow the affected
+use case to project files and checks. Maintain the project-owned pages during
+authorized changes, leaving pinned templates untouched. A starter is not
+verification; distinguish documented intent, inferred goals and tested outcomes.
+Centralize programmatic
 identifiers, prepare English localization keys from its first user-facing feature,
 declare credential requirements without secret values, and implement the
 installation lifecycle for the actual application before the first release.

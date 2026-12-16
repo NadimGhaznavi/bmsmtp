@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage BMSMTP files in the relay image; cluster activation is separate."""
+"""Manage relay image files, or K3s credential deliveries with --context. Rollout is separate."""
 
 import argparse
 import importlib.util
@@ -8,6 +8,7 @@ import os
 from pathlib import Path, PurePosixPath
 import shutil
 import subprocess
+import sys
 import tempfile
 
 
@@ -287,10 +288,23 @@ class Installation:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument('action', choices=('install', 'upgrade', 'uninstall'))
     parser.add_argument('--check', action='store_true', help='Validate the operation without changing files')
+    parser.add_argument('--context', help='Manage credential deliveries in this expected K3s context instead of image files')
+    parser.add_argument('--principal', help='Expected fully qualified FreeIPA principal for provision or verify')
+    parser.add_argument('--decommission', action='store_true', help='With uninstall and --context, retire owned deliveries')
     args = parser.parse_args()
+    if args.decommission and args.action != 'uninstall':
+        parser.error('--decommission requires uninstall')
+    if args.principal or args.decommission or args.context is not None:
+        if not args.context:
+            parser.error('Supply --context for the K3s credential lifecycle')
+        helper = Path(__file__).resolve().with_name('credentials.sh')
+        try:
+            os.execv(helper, [str(helper), *sys.argv[1:]])
+        except OSError as error:
+            parser.exit(1, f"Cannot start credential helper from the provisioner checkout: {error}\n")
     if not args.check and os.geteuid() != 0:
         parser.error('Run deployment as root; --check and --help do not require root')
     try:

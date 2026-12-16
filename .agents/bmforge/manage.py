@@ -45,6 +45,7 @@ SKILLS = {
         "components/reference/devlog/docs/architecture.md",
     )),
     "bmforge-credentials": ("pages/component-credentials.md", ()),
+    "bmforge-up-docs": ("pages/component-up-docs.md", ()),
     "bmforge-http": ("pages/component-http.md", (
         "components/reference/bmgeoip/bmgeoip/server/BMGeoIPServer.py",
         "components/reference/bmgeoip/bmgeoip/server/BMGeoIPHandler.py",
@@ -89,7 +90,7 @@ SKILLS = {
     "bmforge-rca": (None, ()),
 }
 BASE_SKILLS = ("bmforge-project", "bmforge-constants", "bmforge-localization", "bmforge-installation",
-               "bmforge-credentials")
+               "bmforge-credentials", "bmforge-up-docs")
 REQUIRES = {
     "bmforge-timeline": ("bmforge-http",),
     "bmforge-fail2ban": ("bmforge-zmq",),
@@ -163,6 +164,11 @@ GRAPHICS_FILES.update({
     "examples/system-architecture.svg": "pages/images/graphics-architecture.svg",
     "examples/data-flow.svg": "pages/images/graphics-data-flow.svg",
 })
+UP_FILES = {
+    path: "skills/bmforge-up-docs/" + path for path in (
+        "agents/openai.yaml", "assets/README.md", "assets/scenario.md", "references/example.md",
+    )
+}
 LOCK = Path(".agents/bmforge/lock.json")
 MANAGER = Path(".agents/bmforge/manage.py")
 DEFAULT_SOURCE_CACHE = Path.home() / ".cache/bmforge-upstream"
@@ -213,7 +219,7 @@ def selected_names(value, *, existing=False):
         raise SetupError("Duplicate component selection")
     allowed = set(SKILLS) - set(BASE_SKILLS)
     if existing:
-        allowed.update(("bmforge-credentials", "bmforge-installation"))
+        allowed.update(("bmforge-credentials", "bmforge-installation", "bmforge-up-docs"))
     unknown = sorted(set(names) - allowed)
     if unknown:
         raise SetupError("Unknown component(s): " + ", ".join(unknown))
@@ -230,7 +236,10 @@ def require_components(names, installed=()):
 
 def bundle(source, name):
     spec, snapshots = SKILLS[name]
-    files = {"SKILL.md": f"skills/{name}/SKILL.md"}
+    files = {"SKILL.md": f"skills/{name}/SKILL.md",
+             "assets/up.md": f"skills/{name}/assets/up.md"}
+    if name == "bmforge-up-docs":
+        files.update(UP_FILES)
     for common in COMMON:
         files["references/" + Path(common).name] = common
     if spec:
@@ -373,7 +382,14 @@ user authorization. Continue using the pinned skills unless instructed otherwise
 
 Read `.agents/skills/bmforge-project/SKILL.md` for architecture. Every new app
 also follows the pinned `bmforge-constants`, `bmforge-localization`,
-`bmforge-installation` and `bmforge-credentials` skills. Always centralize programmatic identifiers, prepare
+`bmforge-installation`, `bmforge-credentials` and `bmforge-up-docs` skills.
+Start with `docs/up/README.md` and the affected scenario. Use
+`.agents/skills/bmforge-up-docs/SKILL.md` for each authorized iteration.
+Trace use case, analysis and design to project files and tests in both
+directions. Preserve approved intent and flag differences found in code.
+Keep project documentation current alongside the change. Edit the copies
+under `docs/up/`, never the pins. A starter is unverified.
+Always centralize programmatic identifiers, prepare
 English localization keys from its first user-facing feature, and implement
 the installation lifecycle for the actual application before the first release.
 Declare credentials in credentials.json without values. Provision through
@@ -461,17 +477,54 @@ def release_scaffold(bundles, name, subtype):
     return files
 
 
-def check_scaffold_destinations(root, files):
-    """Refuse to overwrite any pre-existing project file or traverse symlinks."""
-    for relative in files:
+def up_scaffold(bundles, versions, *, scaffold=None):
+    """Prepare editable scenarios separately from the immutable skill assets."""
+    files = {}
+    if "bmforge-up-docs" in bundles:
+        files["docs/up/README.md"] = bundles["bmforge-up-docs"]["assets/README.md"]
+    for name, bundle_files in bundles.items():
+        slug = name.removeprefix("bmforge-")
+        text = bundle_files["assets/up.md"].decode("utf-8")
+        text = text.replace("__SPEC_VERSION__", versions[name])
+        files[f"docs/up/components/{slug}.md"] = text.encode("utf-8")
+    if scaffold is not None:
+        # Link only files the new project actually receives. The lifecycle
+        # scripts are stubs until the project implements its installation.
+        links = {}
+        for path in scaffold:
+            if path.startswith("scripts/credentials.") or path == "credentials.json":
+                slug = "credentials"
+            elif "/constants/" in path:
+                slug = "constants"
+            elif path in ("CHANGELOG.md", "scripts/new-release.sh"):
+                slug = "project"
+            elif path in RELEASE_TEMPLATES:
+                slug = "installation"
+            else:
+                raise SetupError(f"Missing scenario for project file: {path}")
+            links.setdefault(slug, []).append(f"- [`{path}`](../../../{path})")
+        for slug, items in links.items():
+            block = "\n" + "\n".join(items) + "\n"
+            files[f"docs/up/components/{slug}.md"] += block.encode("utf-8")
+    return files
+
+
+def check_scaffold_destinations(root, files, *, preserve=False):
+    """Return safe new files. Explicit documentation adoption skips owned files."""
+    missing = {}
+    for relative, content in files.items():
         path = root / relative
-        if path.exists() or path.is_symlink():
-            raise SetupError(f"Release scaffold already exists; refusing overwrite: {relative}")
         directory = path.parent
         while directory != root:
             if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
-                raise SetupError(f"Unsafe existing parent for release file: {relative}")
+                raise SetupError(f"Unsafe existing parent for project file: {relative}")
             directory = directory.parent
+        if preserve and not path.is_symlink() and path.is_file():
+            continue
+        if path.exists() or path.is_symlink():
+            raise SetupError(f"Project file already exists; refusing overwrite: {relative}")
+        missing[relative] = content
+    return missing
 
 
 def write_scaffold(root, files, created_files, created_directories):
@@ -485,10 +538,18 @@ def write_scaffold(root, files, created_files, created_directories):
         for directory in reversed(missing):
             directory.mkdir()
             created_directories.append(directory)
-        created_files.append(target)
-        target.write_bytes(content)
+        with target.open("xb") as stream:
+            created_files.append(target)
+            stream.write(content)
         if relative.endswith(".sh"):
             target.chmod(0o755)
+
+
+def remove_scaffold(created_files, created_directories):
+    for path in reversed(created_files):
+        path.unlink(missing_ok=True)
+    for directory in reversed(created_directories):
+        directory.rmdir()
 
 
 def start_init(args):
@@ -502,6 +563,7 @@ def start_init(args):
         versions = {name: spec_version(source, name) for name in names}
         manager_source = (source / "skills/bmforge/scripts/manage.py").read_bytes()
         scaffolding = release_scaffold(bundles, args.name, args.subtype)
+        scaffolding.update(up_scaffold(bundles, versions, scaffold=scaffolding))
     check_scaffold_destinations(root, scaffolding)
     base = root / ".agents"
     created_files = []
@@ -525,17 +587,14 @@ def start_init(args):
         write_scaffold(root, scaffolding, created_files, created_directories)
         (root / "AGENTS.md").write_text(root_agents(), encoding="utf-8")
     except BaseException:
-        for path in reversed(created_files):
-            path.unlink(missing_ok=True)
-        for directory in reversed(created_directories):
-            directory.rmdir()
+        remove_scaffold(created_files, created_directories)
         if base.exists():
             shutil.rmtree(base)
         raise
     print(f"Installed {len(names)} pinned BMForge skill(s) from {revision[:12]}:")
     for name in names:
         print(f"  {name} ({versions[name]})")
-    print(f"Prepared {len(scaffolding)} existing BMForge release templates for {args.name}, including scripts/new-release.sh")
+    print(f"Prepared project files for {args.name}, including scripts/new-release.sh and docs/up/README.md")
     print("Release tooling is not executed; review and commit the scaffold on local main.")
     print("After explicit approval, create local dev/feature branches with:")
     print("  python3 .agents/bmforge/manage.py setup-branches --project . --dry-run")
@@ -643,12 +702,19 @@ def start_add(args):
     with source_checkout(args.source or lock["repository"]) as (source, revision):
         bundles = {name: bundle(source, name) for name in names}
         versions = {name: spec_version(source, name) for name in names}
+    docs = {}
+    if lock.get("mode") != "attached" and "bmforge-up-docs" in lock["skills"]:
+        docs = up_scaffold(bundles, versions)
+        check_scaffold_destinations(root, docs)
     created = []
+    created_files = []
+    created_directories = []
     try:
         for name, files in bundles.items():
             target = root / ".agents/skills" / name
-            copy_bundle(target, files)
             created.append(target)
+            copy_bundle(target, files)
+        write_scaffold(root, docs, created_files, created_directories)
         for name, files in bundles.items():
             lock["skills"][name] = {"sha256": fingerprint(files),
                                     "spec_version": versions[name],
@@ -656,12 +722,43 @@ def start_add(args):
         # Each component's local fingerprint is authoritative even when added later.
         write_json_atomic(root / LOCK, lock)
     except BaseException:
+        remove_scaffold(created_files, created_directories)
         for path in created:
-            shutil.rmtree(path)
+            if path.is_dir() and not path.is_symlink():
+                shutil.rmtree(path)
         raise
     for name in names:
         print(f"ADDED {name} ({versions[name]}) at source revision {revision[:12]}")
     print("Existing installed skills were not modified.")
+    if docs:
+        print("Created new component scenarios under docs/up/components/.")
+
+
+def start_docs(args):
+    """Explicitly adopt project documentation from local pins, preserving edits."""
+    root = project_root(args.project)
+    lock = load_lock(root)
+    pins = lock["skills"]
+    if "bmforge-up-docs" not in pins:
+        raise SetupError("Select bmforge-up-docs before creating project documentation")
+    bundles = {}
+    for name, pin in pins.items():
+        if name not in SKILLS:
+            raise SetupError(f"Unknown pinned skill: {name}")
+        files = installed_bundle(root / ".agents/skills" / name)
+        if fingerprint(files) != pin["sha256"] or "assets/up.md" not in files:
+            raise SetupError(f"Missing or modified documentation bundle: {name}")
+        bundles[name] = files
+    docs = up_scaffold(bundles, {name: pin["spec_version"] for name, pin in pins.items()})
+    missing = check_scaffold_destinations(root, docs, preserve=True)
+    created_files = []
+    created_directories = []
+    try:
+        write_scaffold(root, missing, created_files, created_directories)
+    except BaseException:
+        remove_scaffold(created_files, created_directories)
+        raise
+    print(f"Created {len(missing)} files under docs/up/. Existing documentation was preserved.")
 
 
 def local_update_source(explicit, recorded):
@@ -805,7 +902,7 @@ def start_setup_branches(args):
 def main(argv=None):
     parser = ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
-    for action in ("init", "attach", "add", "check", "verify", "setup-branches"):
+    for action in ("init", "attach", "add", "docs", "check", "verify", "setup-branches"):
         cmd = sub.add_parser(action)
         cmd.add_argument("--project", default=".", help="Existing Git repository root")
         if action in ("init", "attach", "add", "check"):
@@ -823,7 +920,7 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         return {"init": start_init, "attach": start_attach,
-                "add": start_add, "check": start_check, "verify": start_verify,
+                "add": start_add, "docs": start_docs, "check": start_check, "verify": start_verify,
                 "setup-branches": start_setup_branches}[args.action](args) or 0
     except (SetupError, OSError, subprocess.TimeoutExpired) as error:
         print(f"BMForge: {error}", file=sys.stderr)

@@ -51,6 +51,14 @@ A health check reports actual application state; it is not a mandate to build a 
 
 Every new project must also satisfy the [Installation Lifecycle contract]({{ site.baseurl }}{% link pages/component-installation.md %}): install, upgrade and uninstall must work for the application's actual distribution topology. Apply the [credentials contract]({{ site.baseurl }}{% link pages/component-credentials.md %}) from bootstrap. Plain uninstall removes owned state and retains credentials. Confirmed decommission revokes owned credentials last. A successful native install leaves a readable version/ownership record under its application-owned `/opt/prod` directory. Bootstrapped deployment stubs are **not proof** that the app can be installed.
 
+## Review one scenario at a time
+
+Apply [Unified Process Documentation]({{ site.baseurl }}{% link pages/component-up-docs.md %})
+from bootstrap. Keep the affected use case, analysis, design, project links
+and test evidence current in the same authorized iteration. Show the architect
+where observed behaviour differs from the agreed outcome. Treat inferred
+requirements as proposals until the architect confirms them.
+
 ## Scope gate for Codex
 
 For applications with more than one service, create an executable `scripts/services` supporting `start` and `stop`. Run the application's start/stop commands sequentially in an explicit order. Keep it simple; no dependency awareness is required.

@@ -24,4 +24,4 @@ patches:
             volumes:
               - name: server
                 secret:
-                  secretName: bmsmtp-wintermute-tls
+                  secretName: bmsmtp-wintermute-identity

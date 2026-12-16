@@ -71,8 +71,8 @@ def create_pki(directory):
             patch.object(sys, "stdout", SimpleNamespace(buffer=data)):
         exporter["main"]()
     (directory / "trust/client-issuer.pem").write_bytes(data.getvalue())
-    shutil.copyfile(directory / "server.pem", directory / "server/tls.crt")
-    shutil.copyfile(directory / "server.key", directory / "server/tls.key")
+    (directory / "server/identity.pem").write_bytes(
+        (directory / "server.pem").read_bytes() + (directory / "server.key").read_bytes())
 
 
 class Upstream(socketserver.StreamRequestHandler):
