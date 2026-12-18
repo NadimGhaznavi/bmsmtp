@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-18 @ 04:03
+
 ### Summary
 
 Both relay manifests now use the tested BMConHub image that reads the combined server identity. Live rollout is still pending.
