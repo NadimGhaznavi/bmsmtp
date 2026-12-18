@@ -23,7 +23,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: relay
-          image: localhost/bmsmtp:local
+          image: registry.lab.osoyalce.com/bmsmtp:v0.2.0
           imagePullPolicy: IfNotPresent
           ports:
             - name: smtps
