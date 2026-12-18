@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-18 @ 04:15
+
 ### Summary
 
 Credential commands now show which provider operation failed and why. A missing FreeIPA vault is identified by name during preflight.
