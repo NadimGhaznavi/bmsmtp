@@ -123,6 +123,13 @@ source and fails on drift; it does not repair or rotate. The TLS checks validate
 the leaf/key match and reject an expired leaf. Use the handshake below for CA
 and hostname verification. Neither byte comparison nor a greeting authenticates to Gmail.
 
+When a provider exits with an error, the command reports the failed operation,
+its exit status and any safe error text on stderr. For example, if FreeIPA
+reports `bmsmtp-prod-gmail-config: vault not found` during `ipa vault-show`,
+check the shared vault name and the provisioner's access. Install expects the
+issuer to have staged that vault already. It stops before writing any Secrets
+if preflight fails.
+
 After issuer renewal use `scripts/credentials.sh provision --key KEY
 --context "$CONTEXT" --principal "$PRINCIPAL"` to reconcile just the selected delivery,
 then restart and verify the affected relay(s). If an apply is interrupted, correct

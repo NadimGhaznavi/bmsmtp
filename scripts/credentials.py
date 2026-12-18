@@ -58,11 +58,49 @@ def manifest():
     return entries
 
 
+def provider_operation(args):
+    """Identify the operation without printing options, selectors or file descriptors."""
+    provider, *words = args
+    if provider == "kubectl" and "--namespace" in words:
+        words = words[words.index("--namespace") + 2:]
+    label = [provider]
+    for word in words:
+        if word.startswith("-"):
+            break
+        label.append(word)
+    return " ".join(label)
+
+
+def provider_diagnostic(result, data):
+    """Keep stderr separate from provider results and reject echoed credential data."""
+    # kubectl may quote a Secret request in a validation error. OpenSSL reads
+    # the PEM bundle directly. Neither input belongs in an operator message.
+    private = [result.stdout.strip(), data]
+    if data and result.args[0] == "kubectl":
+        value = json.loads(data).get("data", {}).get("value")
+        if value:
+            private.extend((value.encode(), base64.b64decode(value)))
+    lines = []
+    for line in result.stderr.splitlines():
+        line = line.strip()
+        if b"-----BEGIN " in line:
+            break
+        if not line or any(line in value or value in line for value in private if value):
+            continue
+        if re.search(rb"""\b(password|token|authorization|client-key-data|client-secret)\b["']*\s*[:=]"""
+                     rb"|^password\s+\S+", line, re.IGNORECASE):
+            continue
+        lines.append(line.decode(errors="replace"))
+    return "\n".join(lines)
+
+
 def command(args, *, data=b"", fd=None):
-    # Provider diagnostics can echo input; report the operation, not its output.
     result = subprocess.run(args, input=data, capture_output=True, timeout=60,
                             env=dict(os.environ, LC_ALL="C"), pass_fds=() if fd is None else (fd,))
-    require(result.returncode == 0, DText.PROVIDER_FAILED, provider=args[0])
+    if result.returncode:
+        detail = provider_diagnostic(result, data)
+        raise CredentialError(DText.PROVIDER_FAILED, operation=provider_operation(args),
+                              status=result.returncode, detail=f"\n{detail}" if detail else "")
     return result.stdout
 
 
