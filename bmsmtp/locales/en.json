@@ -29,7 +29,7 @@
   "manifest.invalid": "Invalid or duplicate relay credential declaration",
   "manifest.mismatch": "Manifest does not match the relay's required credential set",
   "manifest.missing": "Missing regular credentials.json",
-  "provider.failed": "{provider} failed; check target, access and service availability",
+  "provider.failed": "{operation} (exit {status}){detail}",
   "retire.confirm": "Type {project} to retire the listed deliveries: ",
   "retire.present": "{credential}: delivery still present after retirement",
   "retire.stop": "Remove the {node} relay before retiring its delivery",

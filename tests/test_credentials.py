@@ -200,14 +200,58 @@ class CredentialTests(unittest.TestCase):
         self.assertFalse(self.api.secrets)
         self.assertEqual(self.sources, self.api.sources)
 
-    def test_provider_failure_does_not_echo_diagnostics(self):
+    def test_install_check_reports_missing_shared_vault(self):
+        vault = "bmsmtp-prod-gmail-config"
+        with tempfile.TemporaryDirectory() as tmp:
+            # Run the actual wrapper with only fixture providers on its search path.
+            folder = Path(tmp)
+            for tool, script in {
+                "kubectl": 'if [ "$1" = config ]; then echo test-cluster; fi',
+                "klist": "echo 'Default principal: operator@TEST.INVALID'",
+                "ipa": """if [ "$1" = env ]; then echo '  realm: TEST.INVALID'; exit 0; fi
+                    echo 'private provider stdout'
+                    echo "ipa: ERROR: $2: vault not found" >&2
+                    exit 2""",
+            }.items():
+                exe = folder / tool
+                exe.write_text("#!/bin/sh\n" + script + "\n")
+                exe.chmod(0o700)
+            result = subprocess.run([ROOT / "scripts/install.sh", *TARGET, "--check"], cwd="/",
+                                    env={"PATH": f"{tmp}:/usr/bin:/bin"}, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "")
+        self.assertEqual(result.stderr, f"Credential operation failed: ipa vault-show {vault} (exit 2)\n"
+                                        f"ipa: ERROR: {vault}: vault not found\n")
+
+    def test_provider_failure_does_not_repeat_stdout(self):
         value = b"private provider diagnostic"
         self.enter_command.stop()
         result = subprocess.CompletedProcess(["kubectl"], 1, stdout=value, stderr=value)
         with patch.object(subprocess, "run", return_value=result):
-            with self.assertRaisesRegex(ValueError, "kubectl failed;") as raised:
+            with self.assertRaisesRegex(ValueError, r"kubectl config current-context \(exit 1\)") as raised:
                 self.run_action("status")
         self.assertNotIn(value.decode(), str(raised.exception))
+
+    def test_provider_errors_exclude_credential_payloads(self):
+        secret = b"private-fixture"
+        encoded = base64.b64encode(secret)
+        body = json.dumps({"data": {"value": encoded.decode()}}).encode()
+        pem = self.sources["bmsmtp-prod-wintermute-identity"]
+        for args, data, diagnostic, reason in [
+            (["kubectl", "--context", "test-cluster", "--namespace", "bmsmtp", "create", "-f", "-"],
+             body, b"Error from server (Forbidden)\n" + body + b"\n" + secret, "Forbidden"),
+            (["openssl", "pkey", "-passin", "pass:", "-pubout"], pem,
+             b"Could not read key\n" + pem, "Could not read key"),
+            (["ipa", "vault-retrieve", "example", "--shared", "--out", "/proc/self/fd/4"], b"",
+             b"ipa: ERROR: access denied\npassword " + secret + b"\ntoken=" + secret, "access denied"),
+        ]:
+            result = subprocess.CompletedProcess(args, 1, stdout=b"", stderr=diagnostic)
+            with self.subTest(args=args), patch.object(subprocess, "run", return_value=result):
+                with self.assertRaises(credentials.CredentialError) as raised:
+                    REAL_COMMAND(args, data=data)
+                self.assertIn(reason, raised.exception.values["detail"])
+                for private in (secret.decode(), encoded.decode(), "-----BEGIN", "/proc/self/fd", "-passin"):
+                    self.assertNotIn(private, str(raised.exception.values))
 
     def test_wrapper_dispatch_from_outside_checkout(self):
         for action in ("install", "upgrade", "uninstall"):
