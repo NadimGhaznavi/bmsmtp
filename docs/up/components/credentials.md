@@ -48,4 +48,17 @@ The operation and status remain available if there is no safe error text.
 - `test_install_check_reports_missing_shared_vault` runs the install wrapper against disposable providers and checks the FreeIPA error on stderr. The [provider failure tests](../../../tests/test_credentials.py) also cover echoed output, encoded Secret data and PEM material.
 - [Credential tests](../../../tests/test_credentials.py): simulated provider boundaries and disposable OpenSSL material for preview, idempotent provision, drift, renewal, target and ownership refusal, interrupted apply, retention, reinstall and delayed decommission. External sources survive.
 - [Relay tests](../../../tests/test_relay.py): real local stunnel/msmtp image and temporary upstream exercise the combined PEM and SMTP success/failure path. The image payload and its version marker are checked separately from cluster state.
-- No live FreeIPA, K3s or Gmail check. Byte equality and a valid key pair do not prove that Gmail accepts the account, that the server certificate matches the intended DNS name, or that the operator has rolled out the new image.
+
+### Live FreeIPA verification — 2026-12-19
+
+From Sally at revision `ee1660f`, the operator created the three standard shared vaults in the [manifest](../../../credentials.json). The provisioner's `vault_value` and `check_identity` functions read and verified both server bundles in memory. The two keys are distinct. OpenSSL verified the IPA chain, TLS server purpose and DNS name for each host: `neuromancer.lab.osoyalce.com` and `wintermute.lab.osoyalce.com`. Both certificates expire on 2028-12-19.
+
+The `bmsmtp-clients` sub-CA chains to the lab CA. Its dedicated ACL pairs it with the client-authentication-only `bmsmtpClientCert` profile. No application service has been granted access. The [trust exporter](../../../scripts/export-client-trust.py) succeeded with the issuer and no enrolled clients. This does not establish an authenticated SMTP session.
+
+The Gmail vault was empty before staging. The operator copied only the Gmail account settings from Wintermute, omitting the host logfile and default alias. The source was unchanged. The configuration passed `msmtp --pretend` offline and the provisioner's `vault_value` readback matched the prepared input byte-for-byte.
+
+### Live K3s delivery — 2026-12-19
+
+On Sally at revision `ee1660f`, the [install preflight and install](../../../README.md#deliver-and-verify-credentials) succeeded against `lab-islands`. The [upgrade check](../../../scripts/upgrade.sh) independently confirmed all three Secrets in namespace `bmsmtp` matched their external vaults. K3s reported encryption enabled and matching server encryption hashes. The public trust ConfigMap matched the export with no enrolled applications.
+
+See [live relay checks](../UC-RELAY.md#live-lab-acceptance) for workload status. Gmail authentication and mail submission remain untested in the lab.

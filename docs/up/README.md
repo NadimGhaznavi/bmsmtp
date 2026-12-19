@@ -8,9 +8,9 @@ for a file path or symbol, then read the use case on the matching page.
 
 - [UC-RELAY · Submit an authenticated alert](UC-RELAY.md) — an application
   receives the upstream submission outcome. Acceptance and rejection verified
-  with disposable fixtures; [live lab acceptance](UC-RELAY.md#live-lab-acceptance) blocked before TLS.
+  with disposable fixtures. [Both live relays](UC-RELAY.md#live-lab-acceptance) are Ready and reject unauthorized clients. Authenticated submission awaits application enrollment.
 
-- [UC-CREDENTIALS · Reuse and retire relay credentials](components/credentials.md) — an operator verifies deliveries and can retire only the copies the project owns. Tested with disposable provider fixtures, not a live cluster.
+- [UC-CREDENTIALS · Reuse and retire relay credentials](components/credentials.md) — an operator verifies deliveries and can retire only the copies the project owns. All three K3s Secrets matched their FreeIPA sources. Retirement was tested with fixtures.
 
 ## Shared capabilities
 

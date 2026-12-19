@@ -58,12 +58,26 @@ Sally pushed `registry.lab.osoyalce.com/bmsmtp:v0.2.0` to BMConHub. Reading the 
 sha256:9021051c4a4bd8d92828b605dfa3c3b7f611dc7036c94be45626002e893ea07c
 ```
 
-Both node overlays now select this tag through the [base workload](../../k8s/base/relay.yaml). The image and mounts agree on a single `identity.pem` file. Registry verification does not establish which image is running on either node.
+Both node overlays select this tag through the [base workload](../../k8s/base/relay.yaml). The image and mounts agree on a single `identity.pem` file.
 
 ### Live lab acceptance
 
-**Blocked on 2026-12-16.**
+**2026-12-19:** All [three source vaults and the application issuer](components/credentials.md#live-freeipa-verification--2026-12-19) were verified in FreeIPA. Authenticated greeting checks require an enrolled client; downstream application integration is separate.
 
-From Sally, both Neuromancer and Wintermute resolved in lab DNS but refused TCP 2465 before TLS. This does **not** demonstrate rejection of an unauthorized certificate. The cause of the refusals is unknown: Sally had no configured K3s context or valid Kerberos ticket for checking workload state and [credential deliveries](components/credentials.md).
+Sally's [three administrator contexts](../../Cheatsheet.md#3-prepare-the-kubernetes-environment) authenticated to the same K3s cluster. Each API server reported ready and allowed cluster-wide administration. All five nodes were Ready. A server-side namespace creation dry run succeeded without persisting a namespace. This checks administration access, not relay readiness.
 
-Remaining checks: verify the intended cluster and credential deliveries, then follow the [backup-first procedure](../../README.md#deploy-and-operate). On each node, check the running image against the published digest, verify server identity, an authorized SMTP greeting and rejection of missing and unauthorized client certificates from LAN and pod clients. Gmail acceptance and receipt require a separately authorized test message. No deployment or message submission was performed.
+After [credential delivery](components/credentials.md#live-k3s-delivery--2026-12-19), Sally applied the overlays from `ee1660f` to `lab-islands` in namespace `bmsmtp`. Neuromancer passed readiness, image, server identity and negative TLS checks before Wintermute was deployed. Enrollment was deferred, so the authorized greeting check remains open.
+
+| Check on 2026-12-19 | Neuromancer | Wintermute |
+| --- | --- | --- |
+| DaemonSet desired / ready / available | 1 / 1 / 1 | 1 / 1 / 1 |
+| Running pod image ID | Published digest above | Published digest above |
+| K3s agent and pod restart policy | Enabled at boot, active, `Always` | Enabled at boot, active, `Always` |
+| TCP 2465 from Sally and the opposite relay pod | Chain and hostname verified | Chain and hostname verified |
+| Missing / self-signed client certificate from both locations | Certificate required / unknown CA | Certificate required / unknown CA |
+
+Each DaemonSet maintains a relay on its assigned node when K3s returns after a reboot. Neither host was rebooted for this check.
+
+Both stunnel instances logged an OCSP signer verification error at startup and supplied no stapled response. Direct checks from Sally against the FreeIPA responder verified both signed responses and returned `good` for both server certificates. Stapling remains unresolved.
+
+After enrolling the first application, refresh trust and check for an authenticated SMTP 220 greeting on both endpoints using the [runbook](../../README.md#deploy-and-operate). No mail was sent. Gmail acceptance and receipt require a separately authorized test message.

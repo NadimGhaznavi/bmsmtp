@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Summary
+
+BMSMTP now runs on Neuromancer and Wintermute under K3s. Both nodes start their agents at boot, and each DaemonSet maintains one relay on its assigned node.
+
+### Changed
+
+- Recorded the BMSMTP client CA, restricted enrollment profile and server identity checks separately from live rollout.
+- Staged the Gmail account without host-specific logging or a default alias. Verified the configuration offline and compared the stored value with the prepared input.
+- Documented Sally's cluster-wide administrator access, manual endpoint switching and certificate renewal date separately from workload deployment.
+- Provisioned and verified the Gmail configuration and both server identities in the `bmsmtp` namespace. Installed the verified public client issuer with no enrolled applications.
+- Deployed the published `v0.2.0` image backup first. Verified both DNS identities and rejection of missing and untrusted certificates from Sally and the opposite pods. [Live checks](docs/up/UC-RELAY.md#live-lab-acceptance) record the OCSP stapling issue and pending application test.
+
 ## [0.2.2] - 2026-12-18 @ 04:15
 
 ### Summary

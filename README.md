@@ -143,6 +143,11 @@ kubectl -n bmsmtp create configmap bmsmtp-client-trust --from-file=client-issuer
 
 ## Deploy and operate
 
+Each node has its own DaemonSet in the `bmsmtp` namespace. Keep `k3s-agent`
+enabled at boot on both hosts. When a node rejoins K3s, its DaemonSet
+maintains one relay there. After a reboot, check `kubectl -n bmsmtp get ds,pods -o wide`
+for one Ready pod on each target. The pod name can change.
+
 1. Set the image in the [base manifest](k8s/base/relay.yaml) to the exact
    reference published from Sally. If the image pull fails, stop the rollout.
 2. Verify `kubectl get nodes -L kubernetes.io/hostname` lists both intended node

@@ -1,6 +1,6 @@
-**Good news — BMSMTP v0.2.0 is already published and ready for deployment.** I checked BMConHub directly from Sally and confirmed that the published image matches the digest recorded in the project.
+**BMSMTP v0.2.0 is running on both nodes as of 2026-12-19.** Check the [live results](docs/up/UC-RELAY.md#live-lab-acceptance) for TLS checks and the outstanding OCSP stapling issue.
 
-The remaining work is preparing the Kubernetes environment and deploying the two relays.
+For a routine status check, run `kubectl -n bmsmtp get ds,pods -o wide`. Each node starts K3s at boot and its DaemonSet keeps one pod running. The steps below document the initial rollout. For the first application, start at [application trust](#5-configure-application-trust).
 
 ## 1. Understand the deployment architecture
 
@@ -31,11 +31,12 @@ Both nodes run the same container image. Each has its own TLS server identity an
 | GitHub release `v0.2.0` | ✅ Released |
 | Container image | ✅ Built and published |
 | All 19 release tests | ✅ Passed on December 16 |
-| Registry digest | ✅ Verified today |
+| Registry digest | ✅ Verified on December 16 |
 | Kubernetes manifests | ✅ Configured on current branch |
-| FreeIPA credential delivery | ⏳ Requires verification |
-| Neuromancer deployment | ⏳ Unverified |
-| Wintermute deployment | ⏳ Unverified |
+| FreeIPA credential delivery | All three Secrets verified |
+| Neuromancer deployment | 1/1 Ready |
+| Wintermute deployment | 1/1 Ready |
+| Application access | No clients enrolled |
 
 ## 2. Publishing the image
 
@@ -71,11 +72,16 @@ Its verified manifest digest is:
 sha256:9021051c4a4bd8d92828b605dfa3c3b7f611dc7036c94be45626002e893ea07c
 ```
 
-One important detail — use the Kubernetes manifests from the current `feat/maint-0.2.1` branch. The `v0.2.0` Git tag still contains the development image placeholder.
+Use the Kubernetes manifests from `v0.2.1` or later for this image. The `v0.2.0` Git tag still contains the development image placeholder.
 
 ## 3. Prepare the Kubernetes environment
 
-From an IPA-enrolled administration machine with access to your K3s cluster:
+Sally is the lab's administration workstation. It does not need to join K3s, run an agent, or stay online after deployment. BMSMTP provisioning uses two independent kinds of access:
+
+- A Kerberos ticket for an IPA principal allowed to retrieve the three source vaults. Sally already has the [local tools](README.md#deliver-and-verify-credentials), including the FreeIPA Python bindings for trust export.
+- A [kubeconfig for remote access](https://docs.k3s.io/cluster-access) for the local user `dan`. The `sally-lab-admin` identity has a dedicated ClusterRoleBinding to `cluster-admin` for all namespaces. Keep it on Sally, not in application pods. Renew its client certificate before 2027-12-19. To withdraw its admin rights, remove that binding from another authorized session.
+
+Use `kubectl` as `dan`, without sudo. The default context is `lab-islands`. The alternate contexts `lab-kermit` and `lab-paris` reach the same cluster through different servers on TCP 6443. Switching is manual, for example `kubectl config use-context lab-kermit`. Confirm the intended target before issuing cluster commands:
 
 ```bash
 kubectl config get-contexts
@@ -91,13 +97,11 @@ Confirm that both agents are Ready and have these hostname labels:
 
 Also confirm that both K3s agents have BMConHub registry access, including the required TLS credentials.
 
-Create the namespace if it doesn't already exist.
+The lab namespace already exists. Confirm it before provisioning:
 
 ```bash
-kubectl create namespace bmsmtp
+kubectl get namespace bmsmtp
 ```
-
-**This is where we're currently blocked on Sally.** I found Podman and FreeIPA installed, but no `kubectl` on the current PATH, no readable default kubeconfig and no valid Kerberos ticket.
 
 ## 4. Provision the credentials
 
@@ -109,12 +113,12 @@ BMSMTP expects three existing FreeIPA vaults.
 | `bmsmtp-prod-wintermute-identity` | Wintermute certificate chain and private key |
 | `bmsmtp-prod-neuromancer-identity` | Neuromancer certificate chain and private key |
 
-Each server certificate must match the DNS name clients will use.
+On 2026-12-19 both server identities and the Gmail configuration were [verified in FreeIPA](docs/up/components/credentials.md#live-freeipa-verification--2026-12-19). The offline configuration check did not authenticate to Gmail. Do not put the app password in a shell argument or in Git.
 
-Once those vaults are populated, set the expected Kubernetes context and Kerberos principal.
+Set the expected Kubernetes context and Kerberos principal. If using an alternate server, set `CONTEXT` to that context explicitly.
 
 ```bash
-export CONTEXT='your-k3s-context'
+export CONTEXT='lab-islands'
 export PRINCIPAL='your-user@YOUR.REALM'
 ```
 
@@ -149,28 +153,30 @@ These scripts manage credentials. The Kubernetes workloads are deployed separate
 
 BMSMTP uses mutual TLS. Applications need an authorized client certificate before they can submit mail.
 
-With the public certificate for the dedicated `bmsmtp-clients` FreeIPA sub-CA available, export the trust bundle.
+The dedicated `bmsmtp-clients` ACL uses the `bmsmtpClientCert` profile. Only grant an approved application service access. After issuing its certificate, export the public issuer and refresh the trust bundle:
 
 ```bash
-python3 scripts/export-client-trust.py /secure/issuer.pem \
-  > /secure/client-trust.pem
+ipa ca-show bmsmtp-clients --certificate-out=/secure/issuer.pem &&
+  python3 scripts/export-client-trust.py /secure/issuer.pem > /secure/client-trust.new &&
+  mv /secure/client-trust.new /secure/client-trust.pem
 ```
 
-Create the Kubernetes ConfigMap after the export succeeds.
+The trust ConfigMap already exists. After a successful export, update it in place.
 
 ```bash
 kubectl --context "$CONTEXT" -n bmsmtp \
   create configmap bmsmtp-client-trust \
-  --from-file=client-issuer.pem=/secure/client-trust.pem
+  --from-file=client-issuer.pem=/secure/client-trust.pem --dry-run=client -o yaml |
+  kubectl --context "$CONTEXT" -n bmsmtp apply -f -
 ```
 
-At least one application identity should be enrolled if we want to test authenticated submission.
+For an existing deployment, [restart and verify](README.md#deploy-and-operate) each DaemonSet in turn, starting with Neuromancer. An enrolled identity is required to test authenticated submission.
 
 ## 6. Deploy Neuromancer first
 
 I recommend bringing up the backup first and validating it before touching the primary.
 
-The [Neuromancer overlay](/opt/dev/bmsmtp/k8s/neuromancer/kustomization.yaml) already selects the correct node and server identity.
+The [Neuromancer overlay](k8s/neuromancer/kustomization.yaml) already selects the correct node and server identity.
 
 ```bash
 kubectl --context "$CONTEXT" -n bmsmtp \
@@ -250,16 +256,4 @@ The expected end state is:
 
 Test both endpoints from a LAN client and a Kubernetes pod. A separately authorized real test email will establish Gmail acceptance and receipt.
 
-## Where I'd start
-
-The image publishing work is complete. I'd tackle these three prerequisites next, in order:
-
-1. Establish Kubernetes administrative access from Sally or your existing provisioner.
-2. Verify that both K3s agents can pull from BMConHub.
-3. Verify the three FreeIPA vaults and client certificate authority.
-
-After that, the actual workload deployment is just two Kustomize applications with validation between them.
-
-The full project runbook is in [README.md](/opt/dev/bmsmtp/README.md), and the [release acceptance record](/opt/dev/bmsmtp/docs/up/UC-RELAY.md) documents the completed image tests and outstanding live checks.
-
-I've kept this walkthrough read-only. No files, credentials, workloads or registry images were changed.
+The full project runbook is in [README.md](README.md).
